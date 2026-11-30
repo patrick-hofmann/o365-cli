@@ -36,10 +36,10 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
      | `auth login --categories` | `MailboxSettings.ReadWrite` |
      | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
      | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
-     | Pods read-only protocol | `Mail.Read` |
 
    Each login requests its permissions at sign-in, so a permission missing from the registration is still offered
-   for consent; listing it here shows it in the consent overview.
+   for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
+   app (`Mail.Read`), not with your registration.
 
 6. **Done!** Only `ChannelMessage.Read.All` needs admin consent; users consent to all other permissions themselves.
 
