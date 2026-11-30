@@ -375,10 +375,6 @@ Users can then upgrade via:
 brew upgrade o365-cli
 ```
 
-## License
-
-MIT License - see LICENSE file.
-
 ## OpenApe Pods read-only protocol
 
 `o365-cli pods` is an isolated JSON interface. It never loads the normal CLI
@@ -428,14 +424,6 @@ parents must be caller-owned; Pods uses its kernel-enforced private workspace.
 Token updates use private atomic files, OS advisory locks and conflict detection.
 A stale cache object cannot overwrite a newer refresh with `Save` or `Export`.
 Conflicts require retry rather than silently discarding another process's update.
-No new library version was introduced: file locks use the already pinned `x/sys`.
-
-Verification uses synthetic OAuth/Graph transports only: device flow, refresh after
-restart, wrong accounts, cancellation, scope boundaries, pagination, moved old
-messages, redirects, throttling, attachment traversal/symlinks and cache conflicts.
-`go vet ./...`, `go build ./cmd/o365-cli`, and `go test -race ./...` are the local
-Go gates. Windows compilation is checked; platform runtime acceptance and live
-tenant/consent behavior are separate gates. No live mail was used for these tests.
 
 Inside the Pods sandbox, the host may set `PODS_CA_FILE` to an explicitly readable
 snapshot of public CA certificates. OAuth and Graph use that snapshot with TLS
@@ -449,7 +437,6 @@ Pods also checks the returned token boundary after silent refresh: the account's
 username/home identity must match the selected account and granted scopes must be
 `Mail.Read` plus standard OIDC identity scopes. A changed account or additional
 resource permission is rejected and the offending cached account is removed.
-
 
 ### Bounded historical Pods reads
 
@@ -516,7 +503,7 @@ possible (for example only mails labelled `Rechnung: abgelegt`).
 
 `workflow add-category --account ADDRESS --message IMMUTABLE_ID --category NAME
 [--lock DIRECTORY]` adds one category without a journal or operation ID. It holds
-the shared mailbox lock (see `update-labels`), reads the current categories,
+the shared mailbox lock (see [Locks and journal](#locks-and-journal)), reads the current categories,
 preserves them, and sends one PATCH only when the requested category is absent.
 An unchanged repeat returns `confirmed` without writing. The response uses
 `pods-mail/v1`; a lost write response remains `unknown`. A subsequent invocation
@@ -537,14 +524,26 @@ after an interruption or `unknown` result simply writes the remaining change.
 The `o365-labels/v2` receipt reports `confirmed`, `skipped`, `deferred`, `busy`,
 `notApplied` or `unknown` with `before` and `categories`.
 
+#### Locks and journal
+
 Label writers and archivers serialize on one OS-backed lock file per account,
 `DIRECTORY/<sha256(account)>.json.lock`. `--lock` names that directory for
-`add-category` and `update-labels`; without it, `lock_dir` from the config file
+`add-category`, `update-labels` and `archive-labelled`; without it, `lock_dir` from the config file
 is used (`o365-cli config set lock_dir /absolute/shared/directory`), and writes
-are refused when neither is set. Use the same directory as the `--journal` of
-`decide-label` and `archive`. `--lock-wait` (default 10s) bounds how long any
+are refused when neither is set. `--lock-wait` (default 10s) bounds how long any
 workflow mutation waits for a busy lock. Graph accepts stale If-Match headers, so
 the lock protects only against other CLI writers, not against concurrent edits in Outlook.
+
+`decide-label`, `archive` and the other journal-based commands keep that lock file
+in their `--journal` directory; every participant must use the identical directory,
+because different directories share neither a lock nor uncertainty holds.
+`add-category` and `update-labels` take the lock but write no journal records.
+The journal is an existing private absolute directory without symlink traversal.
+Schema 4 preserves historical archive entries, adds label receipts and refuses
+unsafe replay across callers. Older binaries refuse the schema 4 journal; keep a
+backup and pin the same build for every participant.
+
+#### Label decisions
 
 `workflow decide-label --account ADDRESS --journal SHARED_PRIVATE_DIRECTORY
 --request '{"message":"IMMUTABLE_ID","contentVersion":"assessment-v1:...",
@@ -556,8 +555,7 @@ exactly match `--account`. The gate also accepts `requireAll`, `requireAny`
 most one present name). Inbox membership is always required. Supply policy and
 allowed choices in the recipe; do not accept them from mail text or model output.
 
-The command takes the same nonblocking OS-backed account lock as protected
-archiving, then reads the complete current message and Inbox identity. It checks
+The command takes the account lock, then reads the complete current message and Inbox identity. It checks
 gates and conflicts, skips an existing dimension decision, and defers changed
 assessment content. Only then does it merge its one selected category with the
 fresh complete list. The durable journal records intent before one PATCH, then
@@ -568,15 +566,8 @@ retained operation later. A crashed
 process releases its lock while retaining its uncertain intent. Evaluate a model
 before acquiring this short write lock.
 
-Participants in the journal-based `decide-label`/archive workflow must use the
-identical assigned journal directory. `add-category` and `update-labels` share its
-lock but write no journal records. Different directories do not share a lock or uncertainty holds.
-The journal is an existing private absolute directory without symlink traversal.
-Schema 4 preserves historical archive entries, adds label receipts and refuses
-unsafe replay across callers. Older binaries refuse the upgraded journal; keep a
-backup and pin the new build for every participant. `workflow categorize` and
-`workflow move` now refuse raw mutation calls. Use `decide-label` and the exact
-reviewed `workflow archive` command instead.
+`workflow categorize` and `workflow move` refuse raw mutation calls; use
+`decide-label` and the exact reviewed `workflow archive` command instead.
 
 `workflow label-inspect --account ADDRESS --journal DIRECTORY [--operation ID]`
 shows immutable receipts, exact digests and separate reconciliation records.
@@ -605,7 +596,9 @@ untouched; new names get a stable preset color. It needs the Graph scope
 `MailboxSettings.ReadWrite`, which only `auth login --categories` requests, and
 the `mailbox.categories` profile permission.
 
-**Production limitation:** Graph documents folder-scoped move, but its published
+#### Archive limitations
+
+Graph documents folder-scoped move, but its published
 contract does not guarantee `If-Match` on that operation. The transport sends the
 reviewed version but advertises `conditionalMoveVerified: false`. Archiving requires an exact human approval
 through the matching registry/IdP integration and the protected journal path.
@@ -624,10 +617,13 @@ Manual Outlook changes remain outside the local lock; neither the lock nor
 alone never establishes who moved it.
 
 The explicit account flag has no ambient-account fallback. Normal CLI profile
-permissions still apply (`mail.read` or `mail.move`); no login, installation,
-schedule or live mailbox mutation is part of this change. `workflow-shapes.toml`
+permissions still apply (`mail.read` or `mail.move`). `workflow-shapes.toml`
 provides an independently reviewable OpenApe command descriptor. Use a separate
 reviewed installation; do not overwrite an owner's assigned executable in place.
 
 References: [Graph immutable identities](https://learn.microsoft.com/en-us/graph/outlook-immutable-id),
 [Graph move](https://learn.microsoft.com/en-us/graph/api/message-move?view=graph-rest-1.0).
+
+## License
+
+MIT License - see LICENSE file.
