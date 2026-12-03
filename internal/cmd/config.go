@@ -110,13 +110,6 @@ func runConfigPath(cmd *cobra.Command, args []string) {
 
 // Helper
 
-func valueOrNone(s string) string {
-	if s == "" {
-		return "(not set)"
-	}
-	return s
-}
-
 func maskIfLong(s string, maxShow int) string {
 	if len(s) <= maxShow {
 		return s

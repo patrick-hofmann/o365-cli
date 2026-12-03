@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -56,7 +55,6 @@ type OAuthClient struct {
 	clientID   string
 	app        public.Client
 	tokenCache *TokenCache
-	email      string
 	scopes     []string
 	consent    []string
 }
@@ -179,11 +177,6 @@ func (c *OAuthClient) checkReadBoundary(result public.AuthResult, email, homeID 
 		return errors.New("token does not grant Mail.Read")
 	}
 	return nil
-}
-
-// SetEmail sets the email address for account hints
-func (c *OAuthClient) SetEmail(email string) {
-	c.email = email
 }
 
 // GetAccessToken retrieves a valid access token for a specific account
@@ -336,44 +329,6 @@ func (c *OAuthClient) LogoutAll(ctx context.Context) error {
 	return c.tokenCache.Clear()
 }
 
-// GetStatus returns the current auth status for a specific account
-func (c *OAuthClient) GetStatus(ctx context.Context, email string) (*AuthStatus, error) {
-	accounts, err := c.app.Accounts(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(accounts) == 0 {
-		return &AuthStatus{LoggedIn: false}, nil
-	}
-
-	// Search for specific account
-	for _, account := range accounts {
-		if email == "" || account.PreferredUsername == email {
-			// Try to get token to check expiry
-			result, err := c.app.AcquireTokenSilent(ctx, c.scopes,
-				public.WithSilentAccount(account),
-			)
-			if err != nil {
-				return &AuthStatus{
-					LoggedIn:     true,
-					Email:        account.PreferredUsername,
-					TokenExpired: true,
-				}, nil
-			}
-
-			return &AuthStatus{
-				LoggedIn:     true,
-				Email:        result.Account.PreferredUsername,
-				TokenExpired: false,
-				ExpiresAt:    result.ExpiresOn,
-			}, nil
-		}
-	}
-
-	return &AuthStatus{LoggedIn: false}, nil
-}
-
 // GetAllStatuses returns the auth status for all accounts
 func (c *OAuthClient) GetAllStatuses(ctx context.Context) ([]*AuthStatus, error) {
 	accounts, err := c.app.Accounts(ctx)
@@ -413,12 +368,6 @@ type AuthStatus struct {
 	ExpiresAt    time.Time
 }
 
-// GenerateXOAuth2String creates the XOAUTH2 auth string (kept for compatibility)
-func GenerateXOAuth2String(email, accessToken string) string {
-	authStr := fmt.Sprintf("user=%s\x01auth=Bearer %s\x01\x01", email, accessToken)
-	return base64.StdEncoding.EncodeToString([]byte(authStr))
-}
-
 // DetailedAuthStatus contains detailed token diagnostic information
 type DetailedAuthStatus struct {
 	Email           string
@@ -454,10 +403,7 @@ func (c *OAuthClient) GetDetailedStatus(ctx context.Context, email string) (*Det
 	status.CachedAccounts = len(accounts)
 
 	// Find the specific account
-	var targetAccount *struct {
-		account interface{}
-		found   bool
-	}
+	found := false
 	for _, account := range accounts {
 		if account.PreferredUsername == email {
 			// Try silent token acquisition to check refresh token
@@ -474,22 +420,14 @@ func (c *OAuthClient) GetDetailedStatus(ctx context.Context, email string) (*Det
 				status.AccessExpiry = result.ExpiresOn
 				status.RefreshPresent = true
 			}
-			targetAccount = &struct {
-				account interface{}
-				found   bool
-			}{found: true}
+			found = true
 			break
 		}
 	}
 
-	if targetAccount == nil || !targetAccount.found {
+	if !found {
 		status.LastError = fmt.Sprintf("account %s not found in cache", email)
 	}
 
 	return status, nil
-}
-
-// GetCacheInfo returns information about the token cache
-func (c *OAuthClient) GetCacheInfo() (string, bool) {
-	return c.tokenCache.GetCacheDir() + "/token.json", c.tokenCache.HasToken()
 }

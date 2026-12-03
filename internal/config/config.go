@@ -318,38 +318,3 @@ func RemoveAccount(email string) error {
 func RemoveAllAccounts() error {
 	return SaveAccounts([]Account{})
 }
-
-// SetCurrentAccount sets the active account
-func SetCurrentAccount(email string) error {
-	cfg, err := Load()
-	if err != nil {
-		return err
-	}
-
-	cfg.CurrentAccount = email
-	return Save(cfg)
-}
-
-// AccountExists checks if an account exists
-func AccountExists(email string) bool {
-	accounts, err := LoadAccounts()
-	if err != nil {
-		return false
-	}
-
-	for _, acc := range accounts {
-		if acc.Email == email {
-			return true
-		}
-	}
-	return false
-}
-
-// GetFirstAccount returns the first account (if no current is set)
-func GetFirstAccount() string {
-	accounts, err := LoadAccounts()
-	if err != nil || len(accounts) == 0 {
-		return ""
-	}
-	return accounts[0].Email
-}
