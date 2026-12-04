@@ -255,10 +255,10 @@ o365-cli rules delete <rule-id>
 ### Drafts
 
 ```bash
-o365-cli drafts list
-o365-cli drafts save --to user@example.com --subject "Draft" --body "WIP"
-o365-cli drafts send <draft-id>
-o365-cli drafts delete <draft-id>
+o365-cli mail drafts list
+o365-cli mail drafts create --to user@example.com --subject "Draft" --body "WIP"
+o365-cli mail drafts send <draft-id>
+o365-cli mail drafts delete <draft-id>
 ```
 
 ## Permission Profiles
