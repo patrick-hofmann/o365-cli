@@ -1,6 +1,6 @@
 # O365 CLI
 
-A cross-platform CLI tool for Microsoft 365 mail and calendar access via OAuth2 – no admin approval, no API keys required.
+A cross-platform CLI tool for Microsoft 365 mail, calendar and Teams access via OAuth2 – no API keys required, and no admin approval except for reading Teams channel messages.
 
 ## How It Works
 
@@ -28,13 +28,20 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
 5. **Add API Permissions**:
    - "API permissions" → "Add a permission" → "Microsoft Graph"
    - Select "Delegated permissions"
-   - Add:
-     - `Mail.ReadWrite`
-     - `Mail.Send`
-     - `Calendars.ReadWrite`
-     - `offline_access` (for Refresh Tokens)
+   - Add the permissions of the logins you use:
 
-6. **Done!** No admin consent required for these permissions.
+     | Login | Delegated permissions |
+     |-------|-----------------------|
+     | `auth login` (mail, calendar) | `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `offline_access` (for refresh tokens) |
+     | `auth login --categories` | `MailboxSettings.ReadWrite` |
+     | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
+     | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
+
+   Each login requests its permissions at sign-in, so a permission missing from the registration is still offered
+   for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
+   app (`Mail.Read`), not with your registration.
+
+6. **Done!** Only `ChannelMessage.Read.All` needs admin consent; users consent to all other permissions themselves.
 
 ## Installation
 
@@ -339,10 +346,14 @@ o365-cli/
 │   ├── auth/                    # OAuth2 Device Flow & token cache
 │   ├── mail/                    # Mail operations (via Graph API)
 │   ├── calendar/                # Calendar operations (via Graph API)
+│   ├── teams/                   # Teams chats, teams and channels (via Graph API)
 │   ├── config/                  # Configuration & migration
 │   ├── profile/                 # Permission profiles (RBAC)
 │   └── cmd/                     # CLI command definitions
+├── automation/                  # External mail automation (TypeScript, see its README)
+├── docs/                        # Azure setup and release guides
 ├── examples/profiles/           # Example permission profiles
+├── workflow-shapes.toml         # OpenApe shapes of the workflow commands
 ├── go.mod
 ├── Makefile
 └── README.md
