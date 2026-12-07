@@ -1,10 +1,10 @@
 # O365 CLI
 
-A cross-platform CLI tool for Microsoft 365 mail, calendar and Teams access via OAuth2 – no API keys required, and no admin approval except for reading Teams channel messages.
+A cross-platform CLI tool for Microsoft 365 mail, calendar and Teams access via OAuth2.
 
 ## How It Works
 
-The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Public Client App. Any O365 user can authenticate without requiring administrator approval. All operations use the **Microsoft Graph API**.
+The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Public Client App. All operations use the **Microsoft Graph API**.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
      | Login | Delegated permissions |
      |-------|-----------------------|
      | `auth login` (mail, calendar) | `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `offline_access` (for refresh tokens) |
-     | `auth login --categories` | `MailboxSettings.ReadWrite` |
+     | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
      | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
      | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
 
@@ -41,7 +41,7 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
    for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
    app (`Mail.Read`), not with your registration.
 
-6. **Done!** Only `ChannelMessage.Read.All` needs admin consent; users consent to all other permissions themselves.
+   `ChannelMessage.Read.All` requires admin consent. Tenant policies can also require admin approval for the other permissions.
 
 ## Installation
 
@@ -49,12 +49,6 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
 
 ```bash
 brew install patrick-hofmann/tap/o365-cli
-```
-
-### Go Install
-
-```bash
-go install github.com/patrick-hofmann/o365-cli/v2/cmd/o365-cli@latest
 ```
 
 ### Download Binary
@@ -79,6 +73,8 @@ git clone https://github.com/patrick-hofmann/o365-cli.git
 cd o365-cli
 make build && sudo cp o365-cli /usr/local/bin/
 ```
+
+Alternatively, run `go install ./cmd/o365-cli` in the checkout to install into the Go bin directory. Build from source for commands added after the latest release.
 
 ## Configuration
 
@@ -291,7 +287,7 @@ allow:
 |-----------|-------------|
 | `mail.read` | List and read emails |
 | `mail.send` | Send emails |
-| `mail.modify` | Mark read/unread |
+| `mail.modify` | Mark read/unread and update message categories |
 | `mail.move` | Move emails between folders |
 | `mailbox.categories` | Add names to the Outlook category list (`workflow ensure-categories`) |
 | `mail.delete` | Trash emails |
@@ -307,6 +303,9 @@ allow:
 | `rules.manage` | Create/update/delete rules |
 | `drafts.list` | List drafts |
 | `drafts.create` | Save drafts |
+| `drafts.create-reply` | Create reply drafts |
+| `drafts.create-reply-all` | Create reply-all drafts |
+| `drafts.create-forward` | Create forward drafts |
 | `drafts.send` | Send drafts |
 | `drafts.delete` | Delete drafts |
 | `config.read` | View config |
@@ -413,8 +412,7 @@ folder; attachment reads also require immutable message/attachment IDs. Child
 folder inventories use `folders --folder ID`. Each response contains at most one
 bounded page, `nextCursor`, and `complete`. Persist every page before passing its
 cursor with `--cursor`. Follow child folders explicitly; never interpret one page
-or one folder as the complete mailbox. Messages are not date-filtered, allowing a
-full inventory to discover old mail moved into a selected folder.
+or one folder as the complete mailbox. Omit `--since` to include old mail moved into a selected folder.
 
 Pagination remains on the exact collection and preserves the fixed projection;
 foreign origins, redirects, mutation methods and expanded projections are rejected.
@@ -611,9 +609,9 @@ the `mailbox.categories` profile permission.
 
 Graph documents folder-scoped move, but its published
 contract does not guarantee `If-Match` on that operation. The transport sends the
-reviewed version but advertises `conditionalMoveVerified: false`. Archiving requires an exact human approval
+reviewed version but advertises `conditionalMoveVerified: false`. `workflow archive` requires an exact human approval
 through the matching registry/IdP integration and the protected journal path.
-Every terminal archive refusal after taking the lock is journaled, so restoring
+For this command, every terminal refusal after taking the lock is journaled, so restoring
 eligibility never revives that operation. A busy lock cannot write a consumed
 receipt; the requesting recipe must treat that attempt as terminal and require
 a new operation and separate exact approval for any later attempt.
@@ -627,8 +625,7 @@ Manual Outlook changes remain outside the local lock; neither the lock nor
 `If-Match` establishes provider compare-and-swap. Finding a message in Archive
 alone never establishes who moved it.
 
-The explicit account flag has no ambient-account fallback. Normal CLI profile
-permissions still apply (`mail.read` or `mail.move`). `workflow-shapes.toml`
+The explicit account flag has no ambient-account fallback. See [Available Permissions](#available-permissions) for the profile grants used by mail and category commands. `workflow-shapes.toml`
 provides an independently reviewable OpenApe command descriptor. Use a separate
 reviewed installation; do not overwrite an owner's assigned executable in place.
 
