@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -257,7 +256,7 @@ func runCalendarList(cmd *cobra.Command, args []string) error {
 	}
 
 	if calListJSON {
-		return calOutputJSON(events)
+		return outputJSON(events)
 	}
 
 	multi := isMultiAccount(ctx)
@@ -279,7 +278,7 @@ func runCalendarToday(cmd *cobra.Command, args []string) error {
 	}
 
 	if calTodayJSON {
-		return calOutputJSON(events)
+		return outputJSON(events)
 	}
 
 	if len(events) == 0 {
@@ -385,7 +384,7 @@ func runCalendarGet(cmd *cobra.Command, args []string) error {
 	}
 
 	if calGetJSON {
-		return calOutputJSON(event)
+		return outputJSON(event)
 	}
 
 	fmt.Println()
@@ -677,10 +676,4 @@ func parseTime(s string) (time.Time, error) {
 	}
 
 	return time.Time{}, fmt.Errorf("could not parse time: %s (use RFC3339 format like 2026-04-01T10:00:00+02:00)", s)
-}
-
-func calOutputJSON(data interface{}) error {
-	encoder := json.NewEncoder(os.Stdout)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(data)
 }
