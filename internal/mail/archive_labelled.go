@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/patrick-hofmann/o365-cli/v2/internal/graph"
@@ -50,7 +51,7 @@ func ArchiveLabelled(ctx context.Context, client *graph.Client, lockRoot, accoun
 	case current.Folder != snapshot.Inbox:
 		result.Outcome, result.Reason = "skipped", "message is no longer in the Inbox"
 		return result, nil
-	case !contains(*current.Categories, label):
+	case !slices.Contains(*current.Categories, label):
 		result.Reason = "message does not carry the required label"
 		return result, nil
 	case contentVersion != snapshot.versionLike(contentVersion):
@@ -63,13 +64,4 @@ func ArchiveLabelled(ctx context.Context, client *graph.Client, lockRoot, accoun
 	}
 	moved.Operation = "archive-labelled"
 	return moved, nil
-}
-
-func contains(values []string, wanted string) bool {
-	for _, value := range values {
-		if value == wanted {
-			return true
-		}
-	}
-	return false
 }

@@ -83,10 +83,6 @@ release: build-all
 	@echo "✓ Release files in $(BUILD_DIR)/"
 	@ls -la $(BUILD_DIR)/
 
-# Docker Build (optional)
-docker-build:
-	docker build -t $(BINARY_NAME):$(VERSION) .
-
 # Hilfe
 help:
 	@echo "o365-cli Build System"

@@ -174,7 +174,7 @@ func runTeams(login teamsLoginKind, fetch func(c *teams.Client, account string) 
 	if err != nil {
 		return err
 	}
-	return calOutputJSON(data)
+	return outputJSON(data)
 }
 
 // getTeamsToken resolves the account among the logins of one kind like requireAccount does among mail logins.

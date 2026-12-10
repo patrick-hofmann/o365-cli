@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"html"
 	"os"
@@ -208,14 +207,9 @@ func runDraftCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Body from file or direct
-	body := draftBody
-	if draftBodyFile != "" {
-		content, err := os.ReadFile(draftBodyFile)
-		if err != nil {
-			return fmt.Errorf("could not read body file: %w", err)
-		}
-		body = string(content)
+	body, err := resolveDraftBody()
+	if err != nil {
+		return err
 	}
 
 	if body == "" {
@@ -257,11 +251,8 @@ func runDraftList(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Output
 	if draftListJSON {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		return enc.Encode(drafts)
+		return outputJSON(drafts)
 	}
 
 	if len(drafts) == 0 {
