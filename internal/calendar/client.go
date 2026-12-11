@@ -301,7 +301,9 @@ func parseGraphDateTime(dt GraphDateTimeTimeZone) time.Time {
 // toGraphDateTime converts a time.Time to a GraphDateTimeTimeZone.
 // Fixed-offset and Local zones have no name Graph accepts, so they go as UTC.
 func toGraphDateTime(t time.Time) GraphDateTimeTimeZone {
-	if name := t.Location().String(); name == "" || name == "Local" {
+	// time.Parse attaches time.Local when the offset matches it; its name may be an
+	// IANA zone (TZ set), so compare the pointer rather than the name.
+	if loc := t.Location(); loc == time.Local || loc.String() == "" {
 		t = t.UTC()
 	}
 	return GraphDateTimeTimeZone{
