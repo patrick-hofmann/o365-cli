@@ -537,6 +537,13 @@ func runCalendarUpdate(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("could not read event: %w", err)
 		}
 		opts.IsAllDay = existing.IsAllDay
+		// Graph needs both all-day boundaries in the same zone, so resend the unchanged one as UTC too.
+		if opts.IsAllDay && opts.Start == nil {
+			opts.Start = &existing.Start
+		}
+		if opts.IsAllDay && opts.End == nil {
+			opts.End = &existing.End
+		}
 	}
 
 	event, err := client.UpdateEvent(eventID, opts)
