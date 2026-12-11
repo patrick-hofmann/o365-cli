@@ -391,7 +391,7 @@ func runCalendarGet(cmd *cobra.Command, args []string) error {
 	fmt.Println("═══════════════════════════════════════════════════════════════")
 	fmt.Printf("Subject:   %s\n", event.Subject)
 	if event.IsAllDay {
-		fmt.Printf("Date:      %s (all day)\n", event.Start.Local().Format("Monday, 2 January 2006"))
+		fmt.Printf("Date:      %s (all day)\n", eventDay(*event).Format("Monday, 2 January 2006"))
 	} else {
 		fmt.Printf("Start:     %s\n", event.Start.Local().Format("Monday, 2 January 2006 15:04"))
 		fmt.Printf("End:       %s\n", event.End.Local().Format("Monday, 2 January 2006 15:04"))
@@ -586,6 +586,16 @@ func runCalendarRespond(eventID string, response calendar.ResponseType) error {
 
 // --- Helpers ---
 
+// eventDay returns the event start for date display. All-day events are
+// floating dates stored at midnight of their own zone, so they are not
+// converted to the local zone, which would shift them a day west of UTC.
+func eventDay(ev calendar.Event) time.Time {
+	if ev.IsAllDay {
+		return ev.Start
+	}
+	return ev.Start.Local()
+}
+
 func printEventTable(events []calendar.Event) error {
 	if len(events) == 0 {
 		printInfo("No events found.")
@@ -596,7 +606,7 @@ func printEventTable(events []calendar.Event) error {
 	fmt.Println(strings.Repeat("─", 90))
 
 	for _, ev := range events {
-		date := ev.Start.Local().Format("2006-01-02")
+		date := eventDay(ev).Format("2006-01-02")
 		var timeStr, durStr string
 		if ev.IsAllDay {
 			timeStr = "all day"
@@ -626,7 +636,7 @@ func printMultiAccountEventTable(events []calendar.Event) error {
 
 	for _, ev := range events {
 		acct := truncate(ev.Account, 20)
-		date := ev.Start.Local().Format("2006-01-02")
+		date := eventDay(ev).Format("2006-01-02")
 		var timeStr, durStr string
 		if ev.IsAllDay {
 			timeStr = "all day"
