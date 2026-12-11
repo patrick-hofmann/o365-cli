@@ -87,10 +87,14 @@ func (c *Client) GetEvent(eventID string) (*Event, error) {
 func (c *Client) CreateEvent(opts CreateEventOptions) (*Event, error) {
 	endpoint := fmt.Sprintf("%s/me/events", graph.GraphAPIBaseURL)
 
+	start, end := toGraphDateTime(opts.Start), toGraphDateTime(opts.End)
+	if opts.IsAllDay {
+		start, end = toGraphDate(opts.Start), toGraphDate(opts.End)
+	}
 	body := map[string]interface{}{
 		"subject": opts.Subject,
-		"start":   toGraphDateTime(opts.Start),
-		"end":     toGraphDateTime(opts.End),
+		"start":   start,
+		"end":     end,
 	}
 
 	if opts.Location != "" {
@@ -308,6 +312,11 @@ func toGraphDateTime(t time.Time) GraphDateTimeTimeZone {
 		DateTime: t.Format("2006-01-02T15:04:05"),
 		TimeZone: t.Location().String(),
 	}
+}
+
+// toGraphDate sends the calendar day of t at midnight UTC, as Graph requires for all-day events.
+func toGraphDate(t time.Time) GraphDateTimeTimeZone {
+	return GraphDateTimeTimeZone{DateTime: t.Format("2006-01-02") + "T00:00:00", TimeZone: "UTC"}
 }
 
 // resolveTimezone maps a timezone name (including Windows names) to a Go location.
