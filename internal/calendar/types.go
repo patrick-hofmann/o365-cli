@@ -56,6 +56,7 @@ type UpdateEventOptions struct {
 	Location        *string
 	Attendees       []string
 	ReminderMinutes *int // nil = don't change, 0 = reminder off
+	IsAllDay        bool // send Start/End as dates, as Graph requires for all-day events
 }
 
 // ResponseType represents the type of response to an event invitation.

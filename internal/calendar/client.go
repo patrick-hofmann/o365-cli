@@ -156,14 +156,18 @@ func (c *Client) UpdateEvent(eventID string, opts UpdateEventOptions) (*Event, e
 
 	body := map[string]interface{}{}
 
+	toGraph := toGraphDateTime
+	if opts.IsAllDay {
+		toGraph = toGraphDate
+	}
 	if opts.Subject != nil {
 		body["subject"] = *opts.Subject
 	}
 	if opts.Start != nil {
-		body["start"] = toGraphDateTime(*opts.Start)
+		body["start"] = toGraph(*opts.Start)
 	}
 	if opts.End != nil {
-		body["end"] = toGraphDateTime(*opts.End)
+		body["end"] = toGraph(*opts.End)
 	}
 	if opts.Location != nil {
 		body["location"] = map[string]string{"displayName": *opts.Location}
