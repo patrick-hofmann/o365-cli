@@ -530,6 +530,15 @@ func runCalendarUpdate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// All-day events need dates at UTC midnight, so look up the kind before sending new times.
+	if opts.Start != nil || opts.End != nil {
+		existing, err := client.GetEvent(eventID)
+		if err != nil {
+			return fmt.Errorf("could not read event: %w", err)
+		}
+		opts.IsAllDay = existing.IsAllDay
+	}
+
 	event, err := client.UpdateEvent(eventID, opts)
 	if err != nil {
 		return fmt.Errorf("update failed: %w", err)

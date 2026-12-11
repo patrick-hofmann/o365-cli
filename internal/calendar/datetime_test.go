@@ -25,3 +25,13 @@ func TestToGraphDateTimeOffsetTime(t *testing.T) {
 		t.Errorf("IANA zone: got %+v", got)
 	}
 }
+
+func TestToGraphDateAllDayKeepsLocalDay(t *testing.T) {
+	east := time.FixedZone("CET", 3600)
+	for _, ts := range []time.Time{time.Date(2026, 12, 15, 0, 0, 0, 0, east), time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)} {
+		got := toGraphDate(ts)
+		if got.TimeZone != "UTC" || got.DateTime != "2026-12-15T00:00:00" {
+			t.Errorf("%v: got %+v, want 2026-12-15T00:00:00 UTC", ts, got)
+		}
+	}
+}
