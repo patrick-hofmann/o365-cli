@@ -299,7 +299,11 @@ func parseGraphDateTime(dt GraphDateTimeTimeZone) time.Time {
 }
 
 // toGraphDateTime converts a time.Time to a GraphDateTimeTimeZone.
+// Fixed-offset and Local zones have no name Graph accepts, so they go as UTC.
 func toGraphDateTime(t time.Time) GraphDateTimeTimeZone {
+	if name := t.Location().String(); name == "" || name == "Local" {
+		t = t.UTC()
+	}
 	return GraphDateTimeTimeZone{
 		DateTime: t.Format("2006-01-02T15:04:05"),
 		TimeZone: t.Location().String(),
