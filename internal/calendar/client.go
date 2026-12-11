@@ -298,11 +298,12 @@ func parseGraphDateTime(dt GraphDateTimeTimeZone) time.Time {
 	return time.Time{}
 }
 
-// toGraphDateTime converts a time.Time to a GraphDateTimeTimeZone.
+// toGraphDateTime sends the instant in UTC because Graph rejects the zone
+// names Go yields for fixed offsets ("") and local times ("Local").
 func toGraphDateTime(t time.Time) GraphDateTimeTimeZone {
 	return GraphDateTimeTimeZone{
-		DateTime: t.Format("2006-01-02T15:04:05"),
-		TimeZone: t.Location().String(),
+		DateTime: t.UTC().Format("2006-01-02T15:04:05"),
+		TimeZone: "UTC",
 	}
 }
 

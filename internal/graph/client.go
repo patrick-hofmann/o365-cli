@@ -3,6 +3,7 @@ package graph
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -121,13 +122,31 @@ func (c *Client) doOnce(ctx context.Context, method, endpoint string, body []byt
 		return nil, 0, errors.New("Graph response exceeds 32 MiB; narrow the request")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		apiErr := fmt.Errorf("Graph API returned status %d", resp.StatusCode)
+		apiErr := fmt.Errorf("Graph API returned status %d%s", resp.StatusCode, graphErrorDetail(respBody))
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			return nil, retryAfter(resp), apiErr
 		}
 		return nil, 0, apiErr
 	}
 	return respBody, 0, nil
+}
+
+// graphErrorDetail returns Graph's error code and a bounded message so callers can see why a request failed.
+func graphErrorDetail(body []byte) string {
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &payload) != nil || payload.Error.Code == "" {
+		return ""
+	}
+	msg := payload.Error.Message
+	if r := []rune(msg); len(r) > 200 {
+		msg = string(r[:200]) + "…"
+	}
+	return fmt.Sprintf(": %s: %s", payload.Error.Code, msg)
 }
 
 func retryAfter(resp *http.Response) time.Duration {
