@@ -71,3 +71,13 @@ func TestLegacyMutationsDoNotRetryAfterServerErrorOrTruncatedBody(t *testing.T) 
 		}
 	}
 }
+
+func TestGraphErrorDetail(t *testing.T) {
+	body := []byte(`{"error":{"code":"TimeZoneNotSupportedException","message":"A valid TimeZone value must be specified."}}`)
+	if got := graphErrorDetail(body); got != ": TimeZoneNotSupportedException: A valid TimeZone value must be specified." {
+		t.Errorf("got %q", got)
+	}
+	if got := graphErrorDetail([]byte("not json")); got != "" {
+		t.Errorf("got %q for non-JSON body", got)
+	}
+}
