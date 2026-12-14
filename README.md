@@ -378,12 +378,9 @@ git push origin v2.2.0
 This automatically:
 1. Builds binaries for all platforms (macOS, Linux, Windows)
 2. Creates a GitHub Release with the binaries attached
-3. Updates the Homebrew formula in [patrick-hofmann/homebrew-tap](https://github.com/patrick-hofmann/homebrew-tap)
 
-Users can then upgrade via:
-```bash
-brew upgrade o365-cli
-```
+The Homebrew formula in [patrick-hofmann/homebrew-tap](https://github.com/patrick-hofmann/homebrew-tap)
+is not updated by the workflow; until it is bumped by hand, `brew upgrade o365-cli` stays on the version it names.
 
 ## OpenApe Pods read-only protocol
 
