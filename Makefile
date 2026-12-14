@@ -24,7 +24,7 @@ build-all: clean
 	@for platform in $(PLATFORMS); do \
 		GOOS=$${platform%/*} GOARCH=$${platform#*/} \
 		go build $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME)-$${platform%/*}-$${platform#*/}$$([ "$${platform%/*}" = "windows" ] && echo ".exe") $(MAIN_PATH) && \
-		echo "✓ Built for $${platform}"; \
+		echo "✓ Built for $${platform}" || exit 1; \
 	done
 
 # Einzelne Plattformen
