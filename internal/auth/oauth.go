@@ -181,7 +181,17 @@ func (c *OAuthClient) checkReadBoundary(result public.AuthResult, email, homeID 
 
 // GetAccessToken retrieves a valid access token for a specific account
 // Tries cache first, then refresh, then requires new login
-func (c *OAuthClient) GetAccessToken(ctx context.Context, email string) (string, error) {
+func (c *OAuthClient) GetAccessToken(ctx context.Context, email string) (token string, err error) {
+	if lockErr := c.tokenCache.Exclusive(func() error {
+		token, err = c.getAccessToken(ctx, email)
+		return nil
+	}); lockErr != nil {
+		return "", lockErr
+	}
+	return token, err
+}
+
+func (c *OAuthClient) getAccessToken(ctx context.Context, email string) (string, error) {
 	// Try to get a token from cache first
 	accounts, err := c.app.Accounts(ctx)
 	if err == nil && len(accounts) > 0 {
