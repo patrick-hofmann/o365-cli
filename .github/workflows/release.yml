@@ -31,9 +31,15 @@ jobs:
             --title "$TAG_NAME" \
             --generate-notes
 
+      - name: Check out Homebrew tap
+        uses: actions/checkout@v5
+        with:
+          repository: patrick-hofmann/homebrew-tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: homebrew-tap
+
       - name: Update Homebrew formula
         env:
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           VERSION_NUM="${TAG_NAME#v}"
@@ -83,11 +89,11 @@ jobs:
 
           sed -i 's/^          //' /tmp/o365-cli.rb
 
-          git clone https://x-access-token:${TAP_TOKEN}@github.com/patrick-hofmann/homebrew-tap.git /tmp/homebrew-tap
-          cp /tmp/o365-cli.rb /tmp/homebrew-tap/Formula/o365-cli.rb
-          cd /tmp/homebrew-tap
+          cd homebrew-tap
+          cp /tmp/o365-cli.rb Formula/o365-cli.rb
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/o365-cli.rb
+          if git diff --cached --quiet; then exit 0; fi
           git commit -m "feat: update o365-cli to ${TAG_NAME}"
           git push
