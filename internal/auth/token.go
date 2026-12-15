@@ -3,15 +3,21 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/AzureAD/microsoft-authentication-library-for-go/apps/cache"
 )
+
+// errCacheChanged means another process wrote the cache since MSAL read it; GetAccessToken retries on it.
+var errCacheChanged = errors.New("token cache changed concurrently; retry authentication")
 
 const (
 	tokenFileName  = "token.json"
@@ -24,7 +30,6 @@ type TokenCache struct {
 	mu       sync.RWMutex
 	data     []byte
 	loadErr  error
-	held     bool // Exclusive holds the file lock, so Export must not take it again.
 }
 
 func NewTokenCache(cacheDir string) *TokenCache {
@@ -70,12 +75,48 @@ func (t *TokenCache) Replace(ctx context.Context, target cache.Unmarshaler, hint
 		return err
 	}
 	if len(data) > 0 {
-		if err := target.Unmarshal(data); err != nil {
+		if err := target.Unmarshal(withoutExpiredAccessTokens(data, time.Now())); err != nil {
 			return errors.New("token cache is invalid; reconnect this account")
 		}
 	}
 	t.data, t.loadErr = data, nil
 	return nil
+}
+
+// withoutExpiredAccessTokens drops access tokens that expire within MSAL's 5 minute margin before MSAL sees them.
+// MSAL 1.2.2 returns the first access token whose scopes match, in random map order, and refreshes when that one is
+// expired, even if a valid token for the same account is cached; old tokens with other scope lists stay in the cache
+// forever, so most calls refreshed. The next Export writes the cache without them. Unparsable data passes unchanged.
+func withoutExpiredAccessTokens(data []byte, now time.Time) []byte {
+	var doc map[string]json.RawMessage
+	var tokens map[string]struct {
+		ExpiresOn string `json:"expires_on"`
+	}
+	if json.Unmarshal(data, &doc) != nil || json.Unmarshal(doc["AccessToken"], &tokens) != nil {
+		return data
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(doc["AccessToken"], &raw) != nil {
+		return data
+	}
+	for k, at := range tokens {
+		if exp, err := strconv.ParseInt(at.ExpiresOn, 10, 64); err == nil && time.Unix(exp, 0).Before(now.Add(5*time.Minute)) {
+			delete(raw, k)
+		}
+	}
+	if len(raw) == len(tokens) {
+		return data
+	}
+	pruned, err := json.Marshal(raw)
+	if err != nil {
+		return data
+	}
+	doc["AccessToken"] = pruned
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return data
+	}
+	return out
 }
 
 func (t *TokenCache) Export(ctx context.Context, source cache.Marshaler, hints cache.ExportHints) error {
@@ -94,41 +135,19 @@ func (t *TokenCache) Export(ctx context.Context, source cache.Marshaler, hints c
 	if len(data) > 16<<20 {
 		return errors.New("token cache exceeds 16 MiB")
 	}
-	write := func() error {
+	return t.withLock(func() error {
 		current, err := t.read()
 		if err != nil {
 			return err
 		}
 		if !bytes.Equal(current, t.data) {
-			return errors.New("token cache changed concurrently; retry authentication")
+			return errCacheChanged
 		}
 		if err := t.write(data); err != nil {
 			return err
 		}
 		t.data = bytes.Clone(data)
 		return nil
-	}
-	if t.held {
-		return write()
-	}
-	return t.withLock(write)
-}
-
-// Exclusive runs action under the cross-process cache lock, so a token refresh reads, refreshes and writes the cache
-// without another o365-cli process refreshing in between. A waiting process then reads the refreshed token.
-// ponytail: Export inside the lock is recognised by a per-cache flag, not per goroutine; an Export from another
-// goroutine of the same process during action would skip the file lock. No command does that today.
-func (t *TokenCache) Exclusive(action func() error) error {
-	return t.withLock(func() error {
-		t.mu.Lock()
-		t.held = true
-		t.mu.Unlock()
-		defer func() {
-			t.mu.Lock()
-			t.held = false
-			t.mu.Unlock()
-		}()
-		return action()
 	})
 }
 

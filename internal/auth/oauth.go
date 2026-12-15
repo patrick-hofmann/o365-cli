@@ -181,14 +181,20 @@ func (c *OAuthClient) checkReadBoundary(result public.AuthResult, email, homeID 
 
 // GetAccessToken retrieves a valid access token for a specific account
 // Tries cache first, then refresh, then requires new login
-func (c *OAuthClient) GetAccessToken(ctx context.Context, email string) (token string, err error) {
-	if lockErr := c.tokenCache.Exclusive(func() error {
-		token, err = c.getAccessToken(ctx, email)
-		return nil
-	}); lockErr != nil {
-		return "", lockErr
+func (c *OAuthClient) GetAccessToken(ctx context.Context, email string) (string, error) {
+	// A parallel o365-cli process may refresh the same account between MSAL's cache read and write. The next attempt
+	// reads the token that process stored, so the conflict is retried instead of failing the command.
+	for attempt := 1; ; attempt++ {
+		token, err := c.getAccessToken(ctx, email)
+		if !errors.Is(err, errCacheChanged) || attempt == 3 {
+			return token, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(time.Duration(attempt) * 100 * time.Millisecond):
+		}
 	}
-	return token, err
 }
 
 func (c *OAuthClient) getAccessToken(ctx context.Context, email string) (string, error) {
@@ -211,7 +217,7 @@ func (c *OAuthClient) getAccessToken(ctx context.Context, email string) (string,
 					return result.AccessToken, nil
 				}
 				// Silent acquisition failed - include actual error for diagnostics
-				return "", fmt.Errorf("token refresh failed for %s: %v", email, err)
+				return "", fmt.Errorf("token refresh failed for %s: %w", email, err)
 			}
 		}
 		return "", fmt.Errorf("no token found for %s, please run 'auth login' first", email)
