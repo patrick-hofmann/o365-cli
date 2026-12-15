@@ -2,7 +2,7 @@
 # Cross-Platform Build Support
 
 BINARY_NAME=o365-cli
-VERSION=2.2.1
+VERSION=2.2.2
 BUILD_DIR=dist
 MAIN_PATH=./cmd/o365-cli
 

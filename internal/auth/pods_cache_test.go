@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/AzureAD/microsoft-authentication-library-for-go/apps/cache"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type syntheticCache string
@@ -58,8 +61,8 @@ func TestPodsCacheRejectsConcurrentExport(t *testing.T) {
 	if err := a.Export(context.Background(), syntheticCache("new"), cache.ExportHints{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.Export(context.Background(), syntheticCache("stale"), cache.ExportHints{}); err == nil {
-		t.Fatal("stale export succeeded")
+	if err := b.Export(context.Background(), syntheticCache("stale"), cache.ExportHints{}); !errors.Is(err, errCacheChanged) {
+		t.Fatalf("stale export: %v, want errCacheChanged so GetAccessToken retries", err)
 	}
 	if got := NewTokenCache(dir); string(got.data) != "new" {
 		t.Fatal("new cache was overwritten")
@@ -82,32 +85,21 @@ func TestPodsCacheErrorsDoNotExposeContents(t *testing.T) {
 	}
 }
 
-type syntheticTarget struct{}
-
-func (syntheticTarget) Unmarshal([]byte) error { return nil }
-
-// Two processes refreshing at once: inside Exclusive each reads, refreshes and writes the cache in turn, so neither
-// fails with "token cache changed concurrently".
-func TestExclusiveSerializesConcurrentRefresh(t *testing.T) {
-	dir := t.TempDir()
-	if err := NewTokenCache(dir).Export(context.Background(), syntheticCache("seed"), cache.ExportHints{}); err != nil {
+func TestWithoutExpiredAccessTokensKeepsValidOnes(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	in := []byte(fmt.Sprintf(`{"AccessToken":{"old":{"expires_on":"%d"},"soon":{"expires_on":"%d"},"valid":{"expires_on":"%d"}},"RefreshToken":{"rt":{"secret":"x"}}}`,
+		now.Add(-time.Hour).Unix(), now.Add(time.Minute).Unix(), now.Add(time.Hour).Unix()))
+	var out struct {
+		AccessToken  map[string]json.RawMessage
+		RefreshToken map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(withoutExpiredAccessTokens(in, now), &out); err != nil {
 		t.Fatal(err)
 	}
-	errs := make(chan error, 8)
-	for i := range 8 {
-		go func() {
-			c := NewTokenCache(dir)
-			errs <- c.Exclusive(func() error {
-				if err := c.Replace(context.Background(), syntheticTarget{}, cache.ReplaceHints{}); err != nil {
-					return err
-				}
-				return c.Export(context.Background(), syntheticCache(fmt.Sprint("refresh-", i)), cache.ExportHints{})
-			})
-		}()
+	if len(out.AccessToken) != 1 || out.AccessToken["valid"] == nil || out.RefreshToken["rt"] == nil {
+		t.Fatalf("got %v", out)
 	}
-	for range 8 {
-		if err := <-errs; err != nil {
-			t.Fatal(err)
-		}
+	if got := withoutExpiredAccessTokens([]byte("not json"), now); string(got) != "not json" {
+		t.Fatal("unparsable data must pass unchanged")
 	}
 }
