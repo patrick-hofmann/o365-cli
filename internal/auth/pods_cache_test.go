@@ -81,3 +81,33 @@ func TestPodsCacheErrorsDoNotExposeContents(t *testing.T) {
 		t.Fatalf("unsafe error: %v", err)
 	}
 }
+
+type syntheticTarget struct{}
+
+func (syntheticTarget) Unmarshal([]byte) error { return nil }
+
+// Two processes refreshing at once: inside Exclusive each reads, refreshes and writes the cache in turn, so neither
+// fails with "token cache changed concurrently".
+func TestExclusiveSerializesConcurrentRefresh(t *testing.T) {
+	dir := t.TempDir()
+	if err := NewTokenCache(dir).Export(context.Background(), syntheticCache("seed"), cache.ExportHints{}); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 8)
+	for i := range 8 {
+		go func() {
+			c := NewTokenCache(dir)
+			errs <- c.Exclusive(func() error {
+				if err := c.Replace(context.Background(), syntheticTarget{}, cache.ReplaceHints{}); err != nil {
+					return err
+				}
+				return c.Export(context.Background(), syntheticCache(fmt.Sprint("refresh-", i)), cache.ExportHints{})
+			})
+		}()
+	}
+	for range 8 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}

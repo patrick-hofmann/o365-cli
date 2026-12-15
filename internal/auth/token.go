@@ -24,6 +24,7 @@ type TokenCache struct {
 	mu       sync.RWMutex
 	data     []byte
 	loadErr  error
+	held     bool // Exclusive holds the file lock, so Export must not take it again.
 }
 
 func NewTokenCache(cacheDir string) *TokenCache {
@@ -93,7 +94,7 @@ func (t *TokenCache) Export(ctx context.Context, source cache.Marshaler, hints c
 	if len(data) > 16<<20 {
 		return errors.New("token cache exceeds 16 MiB")
 	}
-	return t.withLock(func() error {
+	write := func() error {
 		current, err := t.read()
 		if err != nil {
 			return err
@@ -106,6 +107,28 @@ func (t *TokenCache) Export(ctx context.Context, source cache.Marshaler, hints c
 		}
 		t.data = bytes.Clone(data)
 		return nil
+	}
+	if t.held {
+		return write()
+	}
+	return t.withLock(write)
+}
+
+// Exclusive runs action under the cross-process cache lock, so a token refresh reads, refreshes and writes the cache
+// without another o365-cli process refreshing in between. A waiting process then reads the refreshed token.
+// ponytail: Export inside the lock is recognised by a per-cache flag, not per goroutine; an Export from another
+// goroutine of the same process during action would skip the file lock. No command does that today.
+func (t *TokenCache) Exclusive(action func() error) error {
+	return t.withLock(func() error {
+		t.mu.Lock()
+		t.held = true
+		t.mu.Unlock()
+		defer func() {
+			t.mu.Lock()
+			t.held = false
+			t.mu.Unlock()
+		}()
+		return action()
 	})
 }
 
