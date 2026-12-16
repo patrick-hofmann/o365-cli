@@ -50,6 +50,14 @@ var TeamsScopes = []string{
 // Only `auth login --channel-messages` asks for it, so `auth login --teams` keeps working without admin consent.
 const ChannelMessageReadScope = "https://graph.microsoft.com/ChannelMessage.Read.All"
 
+// PresenceScopes let agents read the presence of a user or of a chat's members.
+// Only `auth login --presence` asks for them, so `auth login --teams` keeps working without Presence.Read.All.
+var PresenceScopes = []string{
+	"https://graph.microsoft.com/Presence.Read.All",
+	"https://graph.microsoft.com/User.ReadBasic.All",
+	"https://graph.microsoft.com/ChatMember.Read",
+}
+
 // OAuthClient manages OAuth2 authentication
 type OAuthClient struct {
 	clientID   string
@@ -101,6 +109,19 @@ func NewChannelMessageOAuthClient(clientID, cacheDir string) (*OAuthClient, erro
 	}
 	return newOAuthClient(clientID, dir, []string{ChannelMessageReadScope}, nil)
 }
+
+// NewPresenceOAuthClient requests only PresenceScopes, which `auth login --presence` consents to.
+// Its tokens live in PresenceCacheDir, apart from the mail and Teams logins.
+func NewPresenceOAuthClient(clientID, cacheDir string) (*OAuthClient, error) {
+	dir, err := PresenceCacheDir(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	return newOAuthClient(clientID, dir, PresenceScopes, nil)
+}
+
+// PresenceCacheDir is the separate token cache directory of the presence login below cacheDir.
+func PresenceCacheDir(cacheDir string) (string, error) { return subCacheDir(cacheDir, "presence") }
 
 // TeamsCacheDir is the separate token cache directory of the Teams login below cacheDir.
 func TeamsCacheDir(cacheDir string) (string, error) { return subCacheDir(cacheDir, "teams") }

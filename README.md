@@ -36,6 +36,7 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
      | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
      | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
      | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
+     | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` |
 
    Each login requests its permissions at sign-in, so a permission missing from the registration is still offered
    for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
@@ -132,6 +133,19 @@ of the organisation. `auth login --teams` keeps working without it; `auth status
 
 ```bash
 o365-cli teams channel-messages TEAM_ID CHANNEL_ID --limit 20 # sender, time, plain text, attachments, replies; most recently active thread first
+```
+
+Presence has its own login too (`~/.o365-cli/presence/`), so `auth login --teams` keeps
+working without `Presence.Read.All`: an existing account adds it with
+`o365-cli auth login --presence`. `teams presence` prints id, name, email, availability and
+activity per person. For `--chat` it resolves the chat's members and asks Graph in batches;
+a member it cannot read (unknown user, guest without directory id) keeps its place with
+`"Unknown"` and an `error`, so `Unknown` never stands for an explicit `Offline`. A 403 means
+the login lacks the grant or the tenant's policy restricts presence.
+
+```bash
+o365-cli teams presence --user colleague@example.com # one or more users (repeat --user)
+o365-cli teams presence --chat CHAT_ID               # every member of a chat
 ```
 
 `teams send` posts a plain-text message as the signed-in user (no HTML, no attachments) and
@@ -295,7 +309,7 @@ allow:
 | `calendar.write` | Create and update events |
 | `calendar.delete` | Delete events |
 | `calendar.respond` | Accept/decline/tentative |
-| `teams.read` | List Teams chats, chat messages, teams, channels and channel messages |
+| `teams.read` | List Teams chats, chat messages, teams, channels, channel messages and presence |
 | `teams.send` | Post plain-text messages to Teams chats and channels |
 | `folders.read` | List folders |
 | `folders.manage` | Create/delete folders |

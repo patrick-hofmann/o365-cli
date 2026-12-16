@@ -116,3 +116,37 @@ func TestOneOnOneChat(t *testing.T) {
 		t.Errorf("unknown user: err = %v, want an error saying nothing was sent", err)
 	}
 }
+
+func TestPresence(t *testing.T) {
+	c := newFake(fakeGraph{
+		"/v1.0/users/anna@example.com": `{"id":"A1","displayName":"Anna","mail":"anna@example.com"}`,
+		"/v1.0/chats/19:g@thread.v2/members": `{"value":[
+			{"userId":"a1","displayName":"Anna","email":"anna@example.com"},
+			{"userId":"b2","displayName":"Ben","email":"ben@example.com"},
+			{"userId":null,"displayName":"Guest","email":null},
+			{"userId":"c3","displayName":"Cleo","email":"cleo@example.com"}]}`,
+		"/v1.0/communications/getPresencesByUserId": `{"value":[
+			{"id":"a1","availability":"Busy","activity":"InACall"},
+			{"id":"b2","availability":"Offline","activity":"Offline"}]}`,
+	})
+	single, err := c.UserPresence([]string{"anna@example.com"})
+	if err != nil || len(single) != 1 || single[0].Name != "Anna" || single[0].Availability != "Busy" || single[0].Activity != "InACall" || single[0].Error != "" {
+		t.Fatalf("UserPresence = %+v, %v", single, err)
+	}
+	partial, err := c.UserPresence([]string{"anna@example.com", "nobody@example.com"})
+	if err != nil || len(partial) != 2 || partial[0].Availability != "Busy" || partial[1].Availability != "Unknown" || partial[1].Error == "" {
+		t.Fatalf("UserPresence with an unknown user = %+v, %v", partial, err)
+	}
+	group, err := c.ChatPresence("19:g@thread.v2")
+	if err != nil || len(group) != 4 {
+		t.Fatalf("ChatPresence = %+v, %v", group, err)
+	}
+	for i, want := range []struct {
+		availability string
+		failed       bool
+	}{{"Busy", false}, {"Offline", false}, {"Unknown", true}, {"Unknown", true}} {
+		if group[i].Availability != want.availability || (group[i].Error != "") != want.failed {
+			t.Errorf("member %d = %+v, want availability %s, error %v", i, group[i], want.availability, want.failed)
+		}
+	}
+}

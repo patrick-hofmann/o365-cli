@@ -24,7 +24,7 @@ var authCmd = &cobra.Command{
 	Long:  "Commands for login, logout, and OAuth2 authentication status.",
 }
 
-var loginCategories, loginTeams, loginChannelMessages bool
+var loginCategories, loginTeams, loginChannelMessages, loginPresence bool
 
 var loginCmd = &cobra.Command{
 	Use:   "login",
@@ -88,7 +88,8 @@ func init() {
 	loginCmd.Flags().BoolVar(&loginCategories, "categories", false, "Also allow workflow ensure-categories to add names to the Outlook category list")
 	loginCmd.Flags().BoolVar(&loginTeams, "teams", false, "Grant only Microsoft Teams access (chats, teams, channels), separately from mail")
 	loginCmd.Flags().BoolVar(&loginChannelMessages, "channel-messages", false, "Grant only reading team channel messages (ChannelMessage.Read.All, needs tenant admin consent)")
-	loginCmd.MarkFlagsMutuallyExclusive("categories", "teams", "channel-messages")
+	loginCmd.Flags().BoolVar(&loginPresence, "presence", false, "Grant only reading Teams presence of users and chat members (Presence.Read.All), separately from mail and Teams")
+	loginCmd.MarkFlagsMutuallyExclusive("categories", "teams", "channel-messages", "presence")
 
 	authCmd.AddCommand(loginCmd)
 	authCmd.AddCommand(logoutCmd)
@@ -107,6 +108,8 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		newClient, cacheDirOf = auth.NewTeamsOAuthClient, auth.TeamsCacheDir
 	case loginChannelMessages:
 		newClient, cacheDirOf = auth.NewChannelMessageOAuthClient, auth.ChannelMessageCacheDir
+	case loginPresence:
+		newClient, cacheDirOf = auth.NewPresenceOAuthClient, auth.PresenceCacheDir
 	}
 	oauthClient, err := newClient(cfg.ClientID, cfg.CacheDir)
 	if err != nil {
@@ -162,8 +165,8 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("authentication failed: %w", result.Error)
 	}
 
-	// Add account to accounts.yaml; a Teams or channel message login must not make an account look usable for mail
-	if !loginTeams && !loginChannelMessages {
+	// Add account to accounts.yaml; a Teams, channel message or presence login must not make an account look usable for mail
+	if !loginTeams && !loginChannelMessages && !loginPresence {
 		if err := config.AddAccount(result.Email); err != nil {
 			printError(fmt.Errorf("failed to save account: %w", err))
 		}
@@ -207,7 +210,7 @@ func runLogout(cmd *cobra.Command, args []string) error {
 	}
 	email := args[0]
 
-	// Logout from mail, Teams and channel messages; each cache may hold the account or not
+	// Logout from mail, Teams, channel messages and presence; each cache may hold the account or not
 	found := false
 	for _, l := range clients {
 		has, err := hasAccount(ctx, l.client, email)
@@ -243,13 +246,13 @@ type namedLogin struct {
 	client *auth.OAuthClient
 }
 
-// loginClients returns the mail, Teams and channel message logins, each with its own token cache.
+// loginClients returns the mail, Teams, channel message and presence logins, each with its own token cache.
 func loginClients() ([]namedLogin, error) {
 	var logins []namedLogin
 	for _, l := range []struct {
 		name string
 		new  func(string, string) (*auth.OAuthClient, error)
-	}{{"mail", auth.NewOAuthClient}, {"Teams", auth.NewTeamsOAuthClient}, {"channel messages", auth.NewChannelMessageOAuthClient}} {
+	}{{"mail", auth.NewOAuthClient}, {"Teams", auth.NewTeamsOAuthClient}, {"channel messages", auth.NewChannelMessageOAuthClient}, {"presence", auth.NewPresenceOAuthClient}} {
 		client, err := l.new(cfg.ClientID, cfg.CacheDir)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create OAuth client: %w", err)
@@ -272,15 +275,15 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to get status: %w", err)
 	}
 
-	// Teams and channel message state come from their own caches without a token request:
-	// an account is there only after `auth login --teams` or `--channel-messages`
+	// Teams, channel message and presence state come from their own caches without a token request:
+	// an account is there only after `auth login --teams`, `--channel-messages` or `--presence`
 	clients, err := loginClients()
 	if err != nil {
 		return err
 	}
 	extra := clients[1:]
 	loggedIn := make([]map[string]bool, len(extra))
-	var others []string // accounts with a Teams or channel message login but no mail login
+	var others []string // accounts with a Teams, channel message or presence login but no mail login
 	for i, l := range extra {
 		accounts, err := l.client.ListAccounts(ctx)
 		if err != nil {
