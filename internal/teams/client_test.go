@@ -162,3 +162,47 @@ func TestPresence(t *testing.T) {
 		}
 	}
 }
+
+func TestCallStatus(t *testing.T) {
+	ev := func(id, typ, call, at string) string {
+		return `{"id":"` + id + `","messageType":"systemEventMessage","createdDateTime":"` + at + `","eventDetail":{"@odata.type":"#microsoft.graph.` + typ + `","callId":"` + call + `"}}`
+	}
+	msg := `{"id":"m","messageType":"message","createdDateTime":"2026-12-16T09:30:00Z","eventDetail":null}`
+	start, end := "callStartedEventMessageDetail", "callEndedEventMessageDetail"
+	for _, tc := range []struct {
+		name, page1, page2, status, call string
+		limit                            int
+		complete                         bool
+	}{
+		// Consecutive calls: B started after A ended; the end of A must not end B.
+		{"second call running", ev("4", start, "B", "2026-12-16T09:00:00Z") + "," + ev("3", end, "A", "2026-12-16T08:30:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "possibly_active", "B", 10, true},
+		// A's end is posted late, after B started; B is still the newest call.
+		{"late end of older call", ev("4", end, "A", "2026-12-16T09:05:00Z") + "," + ev("3", start, "B", "2026-12-16T09:00:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "possibly_active", "B", 10, true},
+		// A's start lies beyond --limit; its late end must still not end the running call B.
+		{"late end, older start cut", ev("4", end, "A", "2026-12-16T09:05:00Z") + "," + ev("3", start, "B", "2026-12-16T09:00:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "possibly_active", "B", 2, false},
+		// B's start was never posted; B ended after the complete call A, so B is the newest call.
+		{"newer call without start", ev("4", end, "B", "2026-12-16T10:00:00Z") + "," + ev("3", end, "A", "2026-12-16T08:30:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "ended", "B", 10, true},
+		// The end lands on page one, its start on page two.
+		{"ended across pages", msg + "," + ev("3", end, "A", "2026-12-16T08:30:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "ended", "A", 10, true},
+		// Out of order: the end was posted before its start.
+		{"end posted early", ev("3", start, "A", "2026-12-16T08:31:00Z"), ev("2", end, "A", "2026-12-16T08:30:00Z"), "ended", "A", 10, true},
+		// Missing start: an end alone still ends the call.
+		{"start missing", ev("3", end, "A", "2026-12-16T08:30:00Z"), msg, "ended", "A", 10, true},
+		{"no call, full history", msg, msg, "none", "", 10, true},
+		{"no call, history cut", msg, msg, "unknown", "", 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newFake(fakeGraph{
+				"/v1.0/me/chats/19:a/messages":       `{"value":[` + tc.page1 + `],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/chats/19:a/messages/page2"}`,
+				"/v1.0/me/chats/19:a/messages/page2": `{"value":[` + tc.page2 + `]}`,
+			})
+			s, err := c.CallStatus("19:a", tc.limit)
+			if err != nil || s.Status != tc.status || s.CallID != tc.call || s.HistoryComplete != tc.complete || s.Confirmed || s.Participants != nil {
+				t.Fatalf("CallStatus = %+v, %v; want status %s, call %q, complete %v", s, err, tc.status, tc.call, tc.complete)
+			}
+			if tc.status == "ended" && (s.EndedAt == nil || s.EvidenceTime != s.EndedAt) {
+				t.Errorf("ended without end time as evidence: %+v", s)
+			}
+		})
+	}
+}
