@@ -115,9 +115,12 @@ Examples:
 			return fmt.Errorf("pass either --user or --chat")
 		}
 		return runTeams(presenceLogin, func(c *teams.Client, _ string) (any, error) {
-			people, err := c.ChatPresence(teamsPresenceChat)
+			var people []teams.Presence
+			var err error
 			if len(teamsPresenceUsers) > 0 {
 				people, err = c.UserPresence(teamsPresenceUsers)
+			} else {
+				people, err = c.ChatPresence(teamsPresenceChat)
 			}
 			if err != nil && strings.Contains(err.Error(), "status 403") {
 				return nil, fmt.Errorf("%w: %s", err, presenceConsentHint)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,11 @@ import (
 type fakeGraph map[string]string
 
 func (f fakeGraph) RoundTrip(r *http.Request) (*http.Response, error) {
-	body, ok := f[r.URL.Path]
+	query, _ := url.QueryUnescape(r.URL.RawQuery)
+	body, ok := f[r.URL.Path+"?"+query]
+	if !ok {
+		body, ok = f[r.URL.Path]
+	}
 	status := http.StatusOK
 	if !ok {
 		status, body = http.StatusNotFound, "{}"
@@ -120,6 +125,8 @@ func TestOneOnOneChat(t *testing.T) {
 func TestPresence(t *testing.T) {
 	c := newFake(fakeGraph{
 		"/v1.0/users/anna@example.com": `{"id":"A1","displayName":"Anna","mail":"anna@example.com"}`,
+		"/v1.0/users?$filter=mail eq 'dora@example.com'&$select=id,displayName,mail": `{"value":[{"id":"d4","displayName":"Dora"}]}`,
+		"/v1.0/users": `{"value":[]}`,
 		"/v1.0/chats/19:g@thread.v2/members": `{"value":[
 			{"userId":"a1","displayName":"Anna","email":"anna@example.com"},
 			{"userId":"b2","displayName":"Ben","email":"ben@example.com"},
@@ -127,8 +134,13 @@ func TestPresence(t *testing.T) {
 			{"userId":"c3","displayName":"Cleo","email":"cleo@example.com"}]}`,
 		"/v1.0/communications/getPresencesByUserId": `{"value":[
 			{"id":"a1","availability":"Busy","activity":"InACall"},
-			{"id":"b2","availability":"Offline","activity":"Offline"}]}`,
+			{"id":"b2","availability":"Offline","activity":"Offline"},
+			{"id":"d4","availability":"Away","activity":"Away"}]}`,
 	})
+	byMail, err := c.UserPresence([]string{"dora@example.com"})
+	if err != nil || len(byMail) != 1 || byMail[0].Name != "Dora" || byMail[0].Availability != "Away" {
+		t.Fatalf("UserPresence by mail differing from the UPN = %+v, %v", byMail, err)
+	}
 	single, err := c.UserPresence([]string{"anna@example.com"})
 	if err != nil || len(single) != 1 || single[0].Name != "Anna" || single[0].Availability != "Busy" || single[0].Activity != "InACall" || single[0].Error != "" {
 		t.Fatalf("UserPresence = %+v, %v", single, err)

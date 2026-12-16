@@ -317,19 +317,39 @@ func (c *Client) UserPresence(emails []string) ([]Presence, error) {
 	people := []Presence{}
 	for _, email := range emails {
 		p := Presence{Email: email}
-		resp, err := c.DoRequest("GET", graph.GraphAPIBaseURL+"/users/"+url.PathEscape(email)+"?$select=id,displayName,mail", nil)
-		var user struct{ ID, DisplayName, Mail string }
-		if err == nil {
-			err = json.Unmarshal(resp, &user)
-		}
-		if err != nil || user.ID == "" {
-			p.Error = fmt.Sprintf("cannot resolve user: %v", err)
+		if id, name, err := c.resolveUser(email); err != nil {
+			p.Error = "cannot resolve user: " + err.Error()
 		} else {
-			p.ID, p.Name = user.ID, user.DisplayName
+			p.ID, p.Name = id, name
 		}
 		people = append(people, p)
 	}
 	return c.presences(people)
+}
+
+// resolveUser finds a user by id or UPN and, failing that, by the mail attribute, which can differ from the UPN.
+func (c *Client) resolveUser(email string) (id, name string, err error) {
+	const sel = "$select=id,displayName,mail"
+	var user struct{ ID, DisplayName string }
+	resp, err := c.DoRequest("GET", graph.GraphAPIBaseURL+"/users/"+url.PathEscape(email)+"?"+sel, nil)
+	if err == nil && json.Unmarshal(resp, &user) == nil && user.ID != "" {
+		return user.ID, user.DisplayName, nil
+	}
+	filter := "mail eq '" + strings.ReplaceAll(email, "'", "''") + "'"
+	resp, err = c.DoRequest("GET", graph.GraphAPIBaseURL+"/users?$filter="+url.QueryEscape(filter)+"&"+sel, nil)
+	if err != nil {
+		return "", "", err
+	}
+	var page struct {
+		Value []struct{ ID, DisplayName string }
+	}
+	if err := json.Unmarshal(resp, &page); err != nil {
+		return "", "", fmt.Errorf("failed to parse response: %w", err)
+	}
+	if len(page.Value) == 0 || page.Value[0].ID == "" {
+		return "", "", fmt.Errorf("no user with UPN or mail %s", email)
+	}
+	return page.Value[0].ID, page.Value[0].DisplayName, nil
 }
 
 // ChatPresence returns the presence of each member of a chat; a member without a directory id gets an Error entry.
