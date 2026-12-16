@@ -130,6 +130,8 @@ func TestCallStatus(t *testing.T) {
 	}{
 		// Consecutive calls: B started after A ended; the end of A must not end B.
 		{"second call running", ev("4", start, "B", "2026-12-16T09:00:00Z") + "," + ev("3", end, "A", "2026-12-16T08:30:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "possibly_active", "B", 10, true},
+		// A's end is posted late, after B started; B is still the newest call.
+		{"late end of older call", ev("4", end, "A", "2026-12-16T09:05:00Z") + "," + ev("3", start, "B", "2026-12-16T09:00:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "possibly_active", "B", 10, true},
 		// The end lands on page one, its start on page two.
 		{"ended across pages", msg + "," + ev("3", end, "A", "2026-12-16T08:30:00Z"), ev("2", start, "A", "2026-12-16T08:00:00Z"), "ended", "A", 10, true},
 		// Out of order: the end was posted before its start.

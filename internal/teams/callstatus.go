@@ -55,15 +55,13 @@ func (c *Client) CallStatus(chatID string, limit int) (*CallStatus, error) {
 func inferCallStatus(chatID string, events []callEvent, complete bool) *CallStatus {
 	s := &CallStatus{ChatID: chatID, Scanned: len(events), HistoryComplete: complete}
 	started, ended := map[string]time.Time{}, map[string]time.Time{}
-	var newest *callEvent
+	var found bool
 	for i := range events {
 		e := &events[i]
 		if e.EventDetail == nil || (e.EventDetail.Type != callStarted && e.EventDetail.Type != callEnded) {
 			continue
 		}
-		if newest == nil {
-			newest = e
-		}
+		found = true
 		m := started
 		if e.EventDetail.Type == callEnded {
 			m = ended
@@ -72,7 +70,7 @@ func inferCallStatus(chatID string, events []callEvent, complete bool) *CallStat
 			m[e.EventDetail.CallID] = e.CreatedDateTime
 		}
 	}
-	if newest == nil {
+	if !found {
 		if complete {
 			s.Status, s.Reason = "none", "the chat history has no call start or end event"
 		} else {
@@ -80,7 +78,23 @@ func inferCallStatus(chatID string, events []callEvent, complete bool) *CallStat
 		}
 		return s
 	}
-	s.CallID = newest.EventDetail.CallID
+	// The newest call is the one that started last, so a late end of an older call cannot end a newer one.
+	// A call whose start is not in the scan counts from its end.
+	var newestAt time.Time
+	picked := false
+	pick := func(id string, at time.Time) {
+		if !picked || at.After(newestAt) {
+			s.CallID, newestAt, picked = id, at, true
+		}
+	}
+	for id, at := range started {
+		pick(id, at)
+	}
+	for id, at := range ended {
+		if _, ok := started[id]; !ok {
+			pick(id, at)
+		}
+	}
 	if t, ok := started[s.CallID]; ok {
 		s.StartedAt = &t
 	}
