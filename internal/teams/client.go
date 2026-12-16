@@ -296,3 +296,121 @@ func (c *Client) OneOnOneChat(me, to string) (string, error) {
 	}
 	return chat.ID, nil
 }
+
+// Presence is a person's Teams presence. Availability and Activity hold Graph's values (Available, Busy, Away,
+// Offline, PresenceUnknown, …). A person whose presence could not be read has Error set and both fields "Unknown",
+// never "Offline".
+type Presence struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	Availability string `json:"availability"`
+	Activity     string `json:"activity"`
+	Error        string `json:"error,omitempty"`
+}
+
+// presenceBatch is the most ids getPresencesByUserId accepts in one request.
+const presenceBatch = 650
+
+// UserPresence returns the presence of each user, given by email or UPN; an unknown user gets an Error entry.
+func (c *Client) UserPresence(emails []string) ([]Presence, error) {
+	people := []Presence{}
+	for _, email := range emails {
+		p := Presence{Email: email}
+		if id, name, err := c.resolveUser(email); err != nil {
+			p.Error = "cannot resolve user: " + err.Error()
+		} else {
+			p.ID, p.Name = id, name
+		}
+		people = append(people, p)
+	}
+	return c.presences(people)
+}
+
+// resolveUser finds a user by id or UPN and, failing that, by the mail attribute, which can differ from the UPN.
+func (c *Client) resolveUser(email string) (id, name string, err error) {
+	const sel = "$select=id,displayName,mail"
+	var user struct{ ID, DisplayName string }
+	resp, err := c.DoRequest("GET", graph.GraphAPIBaseURL+"/users/"+url.PathEscape(email)+"?"+sel, nil)
+	if err == nil && json.Unmarshal(resp, &user) == nil && user.ID != "" {
+		return user.ID, user.DisplayName, nil
+	}
+	filter := "mail eq '" + strings.ReplaceAll(email, "'", "''") + "'"
+	resp, err = c.DoRequest("GET", graph.GraphAPIBaseURL+"/users?$filter="+url.QueryEscape(filter)+"&"+sel, nil)
+	if err != nil {
+		return "", "", err
+	}
+	var page struct {
+		Value []struct{ ID, DisplayName string }
+	}
+	if err := json.Unmarshal(resp, &page); err != nil {
+		return "", "", fmt.Errorf("failed to parse response: %w", err)
+	}
+	if len(page.Value) == 0 || page.Value[0].ID == "" {
+		return "", "", fmt.Errorf("no user with UPN or mail %s", email)
+	}
+	return page.Value[0].ID, page.Value[0].DisplayName, nil
+}
+
+// ChatPresence returns the presence of each member of a chat; a member without a directory id gets an Error entry.
+func (c *Client) ChatPresence(chatID string) ([]Presence, error) {
+	raw, err := list[struct {
+		UserID      string `json:"userId"`
+		DisplayName string `json:"displayName"`
+		Email       string `json:"email"`
+	}](c, fmt.Sprintf("/chats/%s/members", url.PathEscape(chatID)), 0)
+	if err != nil {
+		return nil, err
+	}
+	people := []Presence{}
+	for _, r := range raw {
+		p := Presence{ID: r.UserID, Name: r.DisplayName, Email: r.Email}
+		if r.UserID == "" {
+			p.Error = "member has no directory id (guest or external user)"
+		}
+		people = append(people, p)
+	}
+	return c.presences(people)
+}
+
+// presences fills in the presence of every person without Error, asking Graph in batches.
+func (c *Client) presences(people []Presence) ([]Presence, error) {
+	var ids []string
+	for _, p := range people {
+		if p.Error == "" {
+			ids = append(ids, p.ID)
+		}
+	}
+	found := map[string]struct{ Availability, Activity string }{}
+	for start := 0; start < len(ids); start += presenceBatch {
+		body, err := json.Marshal(map[string]any{"ids": ids[start:min(start+presenceBatch, len(ids))]})
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.DoRequest("POST", graph.GraphAPIBaseURL+"/communications/getPresencesByUserId", body)
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Value []struct{ ID, Availability, Activity string }
+		}
+		if err := json.Unmarshal(resp, &page); err != nil {
+			return nil, fmt.Errorf("failed to parse response: %w", err)
+		}
+		for _, v := range page.Value {
+			found[strings.ToLower(v.ID)] = struct{ Availability, Activity string }{v.Availability, v.Activity}
+		}
+	}
+	for i := range people {
+		p := &people[i]
+		if v, ok := found[strings.ToLower(p.ID)]; ok && p.Error == "" {
+			p.Availability, p.Activity = v.Availability, v.Activity
+			continue
+		}
+		if p.Error == "" {
+			p.Error = "Graph returned no presence for this user"
+		}
+		p.Availability, p.Activity = "Unknown", "Unknown"
+	}
+	return people, nil
+}

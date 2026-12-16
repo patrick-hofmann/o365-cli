@@ -20,6 +20,8 @@ All commands print JSON. With several Teams logins, pass --account.`,
 
 var teamsChatsLimit, teamsMessagesLimit, teamsChannelMessagesLimit, teamsCallStatusLimit int
 var teamsCallStatusChat string
+var teamsPresenceUsers []string
+var teamsPresenceChat string
 var teamsSendChat, teamsSendTeam, teamsSendChannel, teamsSendTo, teamsSendText string
 
 var teamsChatsCmd = &cobra.Command{
@@ -125,6 +127,43 @@ Examples:
 	},
 }
 
+var teamsPresenceCmd = &cobra.Command{
+	Use:   "presence",
+	Short: "Show the Teams presence of users or of a chat's members",
+	Long: `Prints id, name, email, availability and activity for each user given with --user, or for each
+member of the chat given with --chat. Availability and activity are Graph's values (Available, Busy, Away,
+Offline, PresenceUnknown, ...). A person whose presence could not be read keeps its place in the output
+with "Unknown" and an error; the others are still shown.
+Needs the separate presence login (o365-cli auth login --presence, Presence.Read.All).
+
+Examples:
+  o365-cli teams presence --user colleague@example.com
+  o365-cli teams presence --chat 19:abc...@thread.v2`,
+	Annotations: map[string]string{profile.AnnotationKey: "teams.read"},
+	Args:        cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if (len(teamsPresenceUsers) == 0) == (teamsPresenceChat == "") {
+			return fmt.Errorf("pass either --user or --chat")
+		}
+		return runTeams(presenceLogin, func(c *teams.Client, _ string) (any, error) {
+			var people []teams.Presence
+			var err error
+			if len(teamsPresenceUsers) > 0 {
+				people, err = c.UserPresence(teamsPresenceUsers)
+			} else {
+				people, err = c.ChatPresence(teamsPresenceChat)
+			}
+			if err != nil && strings.Contains(err.Error(), "status 403") {
+				return nil, fmt.Errorf("%w: %s", err, presenceConsentHint)
+			}
+			return people, err
+		})
+	},
+}
+
+// presenceConsentHint explains a refused presence request.
+const presenceConsentHint = "reading presence needs Presence.Read.All; an existing login adds it with 'o365-cli auth login --presence'. If that login exists, the tenant's policy restricts presence or chat access"
+
 var teamsSendCmd = &cobra.Command{
 	Use:   "send",
 	Short: "Post a plain-text message to a chat, a channel or a user",
@@ -171,16 +210,18 @@ func init() {
 	teamsSendCmd.Flags().StringVar(&teamsSendChannel, "channel", "", "Channel id (from 'teams channels'), with --team")
 	teamsSendCmd.Flags().StringVar(&teamsSendTo, "to", "", "Email address of a user for a direct message; reuses or creates the 1:1 chat")
 	teamsSendCmd.Flags().StringVar(&teamsSendText, "text", "", "Message text, sent as plain text")
+	teamsPresenceCmd.Flags().StringSliceVar(&teamsPresenceUsers, "user", nil, "Email address of a user; repeat or comma-separate for several")
+	teamsPresenceCmd.Flags().StringVar(&teamsPresenceChat, "chat", "", "Chat id (from 'teams chats'); shows all its members")
 	teamsChatsCmd.Flags().IntVar(&teamsChatsLimit, "limit", 50, "Maximum number of chats (1-1000)")
 	teamsMessagesCmd.Flags().IntVar(&teamsMessagesLimit, "limit", 20, "Maximum number of messages (1-1000)")
 	teamsCallStatusCmd.Flags().StringVar(&teamsCallStatusChat, "chat", "", "Chat id (from 'teams chats')")
 	teamsCallStatusCmd.Flags().IntVar(&teamsCallStatusLimit, "limit", 50, "Maximum number of messages to scan (1-1000)")
 	teamsChannelMessagesCmd.Flags().IntVar(&teamsChannelMessagesLimit, "limit", 20, "Maximum number of posts (1-1000)")
-	teamsCmd.AddCommand(teamsChatsCmd, teamsMessagesCmd, teamsCallStatusCmd, teamsListCmd, teamsChannelsCmd, teamsChannelMessagesCmd, teamsSendCmd)
+	teamsCmd.AddCommand(teamsChatsCmd, teamsMessagesCmd, teamsCallStatusCmd, teamsListCmd, teamsChannelsCmd, teamsChannelMessagesCmd, teamsPresenceCmd, teamsSendCmd)
 	rootCmd.AddCommand(teamsCmd)
 }
 
-// teamsLogin and channelMessageLogin name a login's token client and the flag that creates it.
+// teamsLogin, channelMessageLogin and presenceLogin name a login's token client and the flag that creates it.
 type teamsLoginKind struct {
 	newClient func(clientID, cacheDir string) (*auth.OAuthClient, error)
 	name      string
@@ -190,6 +231,7 @@ type teamsLoginKind struct {
 var (
 	teamsLogin          = teamsLoginKind{auth.NewTeamsOAuthClient, "Teams", "--teams"}
 	channelMessageLogin = teamsLoginKind{auth.NewChannelMessageOAuthClient, "channel message", "--channel-messages"}
+	presenceLogin       = teamsLoginKind{auth.NewPresenceOAuthClient, "presence", "--presence"}
 )
 
 func runTeams(login teamsLoginKind, fetch func(c *teams.Client, account string) (any, error)) error {
