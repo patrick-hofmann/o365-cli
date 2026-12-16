@@ -119,11 +119,19 @@ After the Teams login, these commands print JSON (with several Teams logins, pas
 ```bash
 o365-cli teams chats --limit 10            # id, topic, chatType, members, lastMessageTime; newest first
 o365-cli teams messages CHAT_ID --limit 20 # sender, time, plain text, attachment names; newest first
+o365-cli teams call-status --chat CHAT_ID  # newest call: ended, possibly_active, none or unknown, with evidence
 o365-cli teams list                        # joined teams: id, name, description
 o365-cli teams channels TEAM_ID            # id, name, description, membershipType
 ```
 
 System events in a chat (members added, calls) count towards `--limit` but are left out.
+
+`teams call-status` reads the newest `--limit` messages (default 50) and matches the call start
+and end events by `callId`. Its status is inferred from posted events (`"confirmed": false`): Graph
+can post an end late or not at all, so a start without an end is only `possibly_active`, and
+`unknown` means no call event among the scanned messages while older history was not read
+(`historyComplete: false`). `participants` stays `null`: chat history has no live roster, and chat
+members or presence do not show who is on a call.
 
 Reading team channels needs `ChannelMessage.Read.All`, which only a tenant admin can
 consent to, so it has its own login and cache (`~/.o365-cli/channel-messages/`):

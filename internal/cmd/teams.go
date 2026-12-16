@@ -18,7 +18,8 @@ var teamsCmd = &cobra.Command{
 All commands print JSON. With several Teams logins, pass --account.`,
 }
 
-var teamsChatsLimit, teamsMessagesLimit, teamsChannelMessagesLimit int
+var teamsChatsLimit, teamsMessagesLimit, teamsChannelMessagesLimit, teamsCallStatusLimit int
+var teamsCallStatusChat string
 var teamsSendChat, teamsSendTeam, teamsSendChannel, teamsSendTo, teamsSendText string
 
 var teamsChatsCmd = &cobra.Command{
@@ -48,6 +49,36 @@ Examples:
 	Args:        cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runTeams(teamsLogin, func(c *teams.Client, _ string) (any, error) { return c.ListMessages(args[0], teamsMessagesLimit) })
+	},
+}
+
+var teamsCallStatusCmd = &cobra.Command{
+	Use:   "call-status",
+	Short: "Infer from a chat's history whether its newest call is still running",
+	Long: `Reads the newest --limit messages of a chat and matches the call start and end events by callId.
+Prints status (ended, possibly_active, none, unknown), callId, start and end time, the evidence time,
+how many messages were scanned, whether that reached the start of the chat, and the reason.
+The status is inferred from posted events, never a confirmed live state ("confirmed": false):
+Graph can post an end late or not at all, so a start without an end only means "possibly_active".
+"participants" stays null: chat history holds no live roster, and chat members or presence do not show
+who is on the call.
+
+Examples:
+  o365-cli teams call-status --chat 19:abc...@thread.v2
+  o365-cli teams call-status --chat 19:abc...@thread.v2 --limit 200 --account user@example.com`,
+	Annotations: map[string]string{profile.AnnotationKey: "teams.read"},
+	Args:        cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if teamsCallStatusChat == "" {
+			return fmt.Errorf("--chat is required")
+		}
+		return runTeams(teamsLogin, func(c *teams.Client, _ string) (any, error) {
+			s, err := c.CallStatus(teamsCallStatusChat, teamsCallStatusLimit)
+			if err != nil && strings.Contains(err.Error(), "status 403") {
+				return nil, fmt.Errorf("%w: the Teams login may not read this chat's messages (not a member, or Chat.ReadWrite not granted); run 'auth login --teams'", err)
+			}
+			return s, err
+		})
 	},
 }
 
@@ -142,8 +173,10 @@ func init() {
 	teamsSendCmd.Flags().StringVar(&teamsSendText, "text", "", "Message text, sent as plain text")
 	teamsChatsCmd.Flags().IntVar(&teamsChatsLimit, "limit", 50, "Maximum number of chats (1-1000)")
 	teamsMessagesCmd.Flags().IntVar(&teamsMessagesLimit, "limit", 20, "Maximum number of messages (1-1000)")
+	teamsCallStatusCmd.Flags().StringVar(&teamsCallStatusChat, "chat", "", "Chat id (from 'teams chats')")
+	teamsCallStatusCmd.Flags().IntVar(&teamsCallStatusLimit, "limit", 50, "Maximum number of messages to scan (1-1000)")
 	teamsChannelMessagesCmd.Flags().IntVar(&teamsChannelMessagesLimit, "limit", 20, "Maximum number of posts (1-1000)")
-	teamsCmd.AddCommand(teamsChatsCmd, teamsMessagesCmd, teamsListCmd, teamsChannelsCmd, teamsChannelMessagesCmd, teamsSendCmd)
+	teamsCmd.AddCommand(teamsChatsCmd, teamsMessagesCmd, teamsCallStatusCmd, teamsListCmd, teamsChannelsCmd, teamsChannelMessagesCmd, teamsSendCmd)
 	rootCmd.AddCommand(teamsCmd)
 }
 
@@ -160,7 +193,7 @@ var (
 )
 
 func runTeams(login teamsLoginKind, fetch func(c *teams.Client, account string) (any, error)) error {
-	for _, limit := range []int{teamsChatsLimit, teamsMessagesLimit, teamsChannelMessagesLimit} {
+	for _, limit := range []int{teamsChatsLimit, teamsMessagesLimit, teamsChannelMessagesLimit, teamsCallStatusLimit} {
 		if limit < 1 || limit > 1000 {
 			return fmt.Errorf("--limit must be between 1 and 1000, got %d", limit)
 		}
