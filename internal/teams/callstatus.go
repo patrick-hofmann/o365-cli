@@ -79,7 +79,8 @@ func inferCallStatus(chatID string, events []callEvent, complete bool) *CallStat
 		return s
 	}
 	// The newest call is the one that started last, so a late end of an older call cannot end a newer one.
-	// A call whose start is not in the scan counts from its end.
+	// A call whose start is not in the scan (beyond --limit or never posted) has no known start time, so it is
+	// picked only when no start is in the scan: its late end must not outrank a newer call's unmatched start.
 	var newestAt time.Time
 	picked := false
 	pick := func(id string, at time.Time) {
@@ -91,7 +92,7 @@ func inferCallStatus(chatID string, events []callEvent, complete bool) *CallStat
 		pick(id, at)
 	}
 	for id, at := range ended {
-		if _, ok := started[id]; !ok {
+		if _, ok := started[id]; !ok && len(started) == 0 {
 			pick(id, at)
 		}
 	}
