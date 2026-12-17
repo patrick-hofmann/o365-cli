@@ -72,7 +72,7 @@ clean:
 
 # Installation (lokal)
 install: build
-	cp $(BINARY_NAME) $(GOPATH)/bin/
+	cp $(BINARY_NAME) "$$(go env GOPATH)/bin/"
 
 # Release erstellen (mit Checksums)
 release: build-all
