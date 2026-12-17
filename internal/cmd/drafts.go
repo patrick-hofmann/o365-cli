@@ -105,7 +105,7 @@ Examples:
   o365-cli mail drafts create-reply AAMkAGI2... --body "Anbei das Update." --attach report.xlsx`,
 	Annotations: map[string]string{profile.AnnotationKey: "drafts.create-reply"},
 	Args:        cobra.ExactArgs(1),
-	RunE:        func(cmd *cobra.Command, args []string) error { return runDraftCreateReply(cmd, args, false) },
+	RunE:        func(cmd *cobra.Command, args []string) error { return runDraftCreateReply(args, false) },
 }
 
 var draftCreateReplyAllCmd = &cobra.Command{
@@ -121,7 +121,7 @@ Examples:
   o365-cli mail drafts create-reply-all AAMkAGI2... --body "Anbei." --attach minutes.pdf`,
 	Annotations: map[string]string{profile.AnnotationKey: "drafts.create-reply-all"},
 	Args:        cobra.ExactArgs(1),
-	RunE:        func(cmd *cobra.Command, args []string) error { return runDraftCreateReply(cmd, args, true) },
+	RunE:        func(cmd *cobra.Command, args []string) error { return runDraftCreateReply(args, true) },
 }
 
 var draftCreateForwardCmd = &cobra.Command{
@@ -342,7 +342,7 @@ func resolveDraftBody() (string, error) {
 	return draftBody, nil
 }
 
-func runDraftCreateReply(cmd *cobra.Command, args []string, replyAll bool) error {
+func runDraftCreateReply(args []string, replyAll bool) error {
 	ctx := context.Background()
 	messageID := args[0]
 
