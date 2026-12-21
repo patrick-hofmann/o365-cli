@@ -365,7 +365,7 @@ Set your Client ID:
 export O365_CLIENT_ID="12345678-abcd-1234-efgh-123456789012"
 
 # Or via config file
-echo 'client_id: "12345678-abcd-1234-efgh-123456789012"' >> ~/.o365-mail-cli/config.yaml
+echo 'client_id: "12345678-abcd-1234-efgh-123456789012"' >> ~/.o365-cli/config.yaml
 ```
 ```
 
@@ -380,10 +380,10 @@ echo 'client_id: "12345678-abcd-1234-efgh-123456789012"' >> ~/.o365-mail-cli/con
 
 ```bash
 # 1. Build with your Client ID
-go build -o o365-mail-cli ./cmd/o365-mail-cli
+go build -o o365-cli ./cmd/o365-cli
 
 # 2. Test login (with any M365 account)
-./o365-mail-cli auth login
+./o365-cli auth login
 
 # 3. You should see:
 # ╔════════════════════════════════════════════════════════════╗
