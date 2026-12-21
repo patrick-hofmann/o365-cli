@@ -1,6 +1,6 @@
 # Azure App Registration - Step-by-Step Guide
 
-This guide shows how to register your own Azure App for the o365-mail-cli tool.
+This guide shows how to register your own Azure App for the o365-cli tool.
 
 ## Why Your Own App?
 
@@ -128,19 +128,19 @@ Configure the CLI with your Client ID:
 
 ```bash
 # Via config file
-o365-mail-cli config set client_id "12345678-abcd-1234-abcd-123456789012"
+o365-cli config set client_id "12345678-abcd-1234-abcd-123456789012"
 
 # Or via environment variable
 export O365_CLIENT_ID="12345678-abcd-1234-abcd-123456789012"
 
 # Or via config.yaml
-echo 'client_id: "12345678-abcd-1234-abcd-123456789012"' > ~/.o365-mail-cli/config.yaml
+echo 'client_id: "12345678-abcd-1234-abcd-123456789012"' > ~/.o365-cli/config.yaml
 ```
 
 Then login:
 
 ```bash
-o365-mail-cli auth login
+o365-cli auth login
 ```
 
 ---
