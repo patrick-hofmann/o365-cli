@@ -75,34 +75,27 @@ Application (client) ID: 12345678-abcd-1234-abcd-123456789012
 1. Click on **"API permissions"** in the left menu
 2. Click on **"+ Add a permission"**
 
-### Option A: Microsoft Graph Permissions (Recommended)
-
 1. Select **"Microsoft Graph"**
 2. Select **"Delegated permissions"**
-3. Search for and enable:
-   - `IMAP.AccessAsUser.All` - IMAP access
-   - `SMTP.Send` - SMTP sending
-   - `offline_access` - Refresh Token (for longer sessions)
-   - `User.Read` - User info (optional, for email address)
+3. Search for and enable the permissions of the logins you use:
+
+   | Login | Delegated permissions |
+   |-------|-----------------------|
+   | `auth login` (mail, calendar) | `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `offline_access` (for refresh tokens) |
+   | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
+   | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
+   | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
+   | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` (admin consent required) |
+
 4. Click on **"Add permissions"**
-
-### Option B: Office 365 Exchange Online (Alternative)
-
-1. Click on **"APIs my organization uses"**
-2. Search for **"Office 365 Exchange Online"**
-3. Select **"Delegated permissions"**
-4. Enable:
-   - `IMAP.AccessAsUser.All`
-   - `SMTP.Send`
-5. Click on **"Add permissions"**
 
 ### Admin Consent?
 
-For these permissions, **no admin consent is required**.
-Each user can consent themselves during their first login.
+`ChannelMessage.Read.All` and `ChatMember.Read` require admin consent. The other permissions need none by default:
+each user consents during their first login, unless a tenant policy requires admin approval.
 
-If you see "Admin consent required": Check if you selected the correct
-permissions (Delegated, not Application).
+If you see "Admin consent required" for another permission: check that you selected
+Delegated permissions, not Application permissions.
 
 ## Step 7: Done!
 
@@ -116,10 +109,10 @@ App Registration: O365 Mail CLI
 ├── Authentication
 │   └── Allow public client flows: Yes
 └── API Permissions
-    ├── IMAP.AccessAsUser.All (Delegated)
-    ├── SMTP.Send (Delegated)
-    ├── offline_access (Delegated)
-    └── User.Read (Delegated)
+    ├── Mail.ReadWrite (Delegated)
+    ├── Mail.Send (Delegated)
+    ├── Calendars.ReadWrite (Delegated)
+    └── offline_access (Delegated)
 ```
 
 ## Step 8: Use in CLI
@@ -180,4 +173,4 @@ The Device Code Flow is not enabled.
 
 - [Microsoft Entra App Registration Docs](https://learn.microsoft.com/en-us/azure/active-directory/develop/quickstart-register-app)
 - [OAuth 2.0 Device Code Flow](https://learn.microsoft.com/en-us/azure/active-directory/develop/v2-oauth2-device-code)
-- [IMAP OAuth2 for Exchange Online](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)
+- [Microsoft Graph permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference)

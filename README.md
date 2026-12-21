@@ -36,13 +36,13 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
      | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
      | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
      | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
-     | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` |
+     | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` (admin consent required) |
 
    Each login requests its permissions at sign-in, so a permission missing from the registration is still offered
    for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
    app (`Mail.Read`), not with your registration.
 
-   `ChannelMessage.Read.All` requires admin consent. Tenant policies can also require admin approval for the other permissions.
+   `ChannelMessage.Read.All` and `ChatMember.Read` require admin consent. Tenant policies can also require admin approval for the other permissions.
 
 ## Installation
 
