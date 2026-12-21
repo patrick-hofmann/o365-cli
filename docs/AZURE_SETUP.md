@@ -85,13 +85,13 @@ Application (client) ID: 12345678-abcd-1234-abcd-123456789012
    | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
    | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
    | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
-   | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` |
+   | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` (admin consent required) |
 
 4. Click on **"Add permissions"**
 
 ### Admin Consent?
 
-`ChannelMessage.Read.All` requires admin consent. The other permissions need none by default:
+`ChannelMessage.Read.All` and `ChatMember.Read` require admin consent. The other permissions need none by default:
 each user consents during their first login, unless a tenant policy requires admin approval.
 
 If you see "Admin consent required" for another permission: check that you selected
