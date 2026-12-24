@@ -134,7 +134,7 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	fmt.Println()
 	fmt.Println("╔════════════════════════════════════════════════════════════╗")
 	fmt.Println("║  To sign in, open this URL in your browser:                ║")
-	fmt.Printf("║  %s%s║\n", deviceCode.VerificationURL, spaces(36-len(deviceCode.VerificationURL)))
+	fmt.Printf("║  %-36s║\n", deviceCode.VerificationURL)
 	fmt.Println("║                                                            ║")
 	fmt.Println("║  And enter this code:                                      ║")
 	fmt.Printf("║                        %s                            ║\n", deviceCode.UserCode)
@@ -471,18 +471,6 @@ func consentHint(err error) string {
 	default:
 		return code + ": the tenant refused the login; it may need admin approval or block this app."
 	}
-}
-
-// spaces returns n spaces
-func spaces(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	s := ""
-	for i := 0; i < n; i++ {
-		s += " "
-	}
-	return s
 }
 
 // openBrowser opens a URL in the default browser
