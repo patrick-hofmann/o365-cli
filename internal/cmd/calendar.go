@@ -612,6 +612,14 @@ func eventDay(ev calendar.Event) time.Time {
 	return ev.Start.Local()
 }
 
+// eventTimes returns the time range and duration columns; all-day events have no duration.
+func eventTimes(ev calendar.Event) (string, string) {
+	if ev.IsAllDay {
+		return "all day", ""
+	}
+	return ev.Start.Local().Format("15:04") + "-" + ev.End.Local().Format("15:04"), formatDuration(ev.End.Sub(ev.Start))
+}
+
 func printEventTable(events []calendar.Event) error {
 	if len(events) == 0 {
 		printInfo("No events found.")
@@ -623,14 +631,7 @@ func printEventTable(events []calendar.Event) error {
 
 	for _, ev := range events {
 		date := eventDay(ev).Format("2006-01-02")
-		var timeStr, durStr string
-		if ev.IsAllDay {
-			timeStr = "all day"
-			durStr = ""
-		} else {
-			timeStr = ev.Start.Local().Format("15:04") + "-" + ev.End.Local().Format("15:04")
-			durStr = formatDuration(ev.End.Sub(ev.Start))
-		}
+		timeStr, durStr := eventTimes(ev)
 		subject := truncate(ev.Subject, 33)
 		location := truncate(ev.Location, 20)
 
@@ -653,14 +654,7 @@ func printMultiAccountEventTable(events []calendar.Event) error {
 	for _, ev := range events {
 		acct := truncate(ev.Account, 20)
 		date := eventDay(ev).Format("2006-01-02")
-		var timeStr, durStr string
-		if ev.IsAllDay {
-			timeStr = "all day"
-			durStr = ""
-		} else {
-			timeStr = ev.Start.Local().Format("15:04") + "-" + ev.End.Local().Format("15:04")
-			durStr = formatDuration(ev.End.Sub(ev.Start))
-		}
+		timeStr, durStr := eventTimes(ev)
 
 		fmt.Printf("%-22s %-12s %-13s %-8s %-30s %s\n", acct, date, timeStr, durStr, truncate(ev.Subject, 28), truncate(ev.Location, 20))
 	}
