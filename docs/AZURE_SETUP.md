@@ -44,8 +44,7 @@ Select: **"Accounts in any organizational directory (Any Microsoft Entra ID tena
 > This option is important! It allows users from any O365 organization to sign in.
 
 **Redirect URI:**
-- Type: **"Public client/native (mobile & desktop)"**
-- URI: `http://localhost`
+Leave it empty. The CLI signs in with the device code flow, which uses no redirect URI.
 
 3. Click on **"Register"**
 
@@ -149,11 +148,6 @@ The app is not yet configured for Multi-Tenant.
 
 You selected Application Permissions instead of Delegated Permissions.
 → Delete the permissions and add them as "Delegated".
-
-### "Invalid redirect URI"
-
-The Redirect URI is missing or incorrect.
-→ Add `http://localhost` as Public client/native URI.
 
 ### "Public client flows disabled"
 
