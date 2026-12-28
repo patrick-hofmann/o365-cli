@@ -372,7 +372,7 @@ o365-cli/
 │   ├── profile/                 # Permission profiles (RBAC)
 │   └── cmd/                     # CLI command definitions
 ├── automation/                  # External mail automation (TypeScript, see its README)
-├── docs/                        # Azure setup and release guides
+├── docs/                        # Azure app registration guide
 ├── examples/profiles/           # Example permission profiles
 ├── workflow-shapes.toml         # OpenApe shapes of the workflow commands
 ├── go.mod
