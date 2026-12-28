@@ -8,41 +8,10 @@ The tool uses the **OAuth2 Device Authorization Flow** with a Multi-Tenant Publi
 
 ## Prerequisites
 
-### Register Your Own Azure App (Recommended)
-
-1. **Open Azure Portal**: https://portal.azure.com
-2. **Create App Registration**:
-   - Navigate to "Microsoft Entra ID" → "App registrations" → "New registration"
-   - Name: e.g., "O365 CLI"
-   - Supported account types: **"Accounts in any organizational directory (Any Microsoft Entra ID tenant - Multitenant)"**
-   - Redirect URI: Type "Public client/native", URI: `http://localhost`
-   - Click "Register"
-
-3. **Copy Client ID**: On the overview page, find the "Application (client) ID"
-
-4. **Enable Public Client**:
-   - "Authentication" → "Advanced settings"
-   - Set "Allow public client flows" to **Yes**
-   - Save
-
-5. **Add API Permissions**:
-   - "API permissions" → "Add a permission" → "Microsoft Graph"
-   - Select "Delegated permissions"
-   - Add the permissions of the logins you use:
-
-     | Login | Delegated permissions |
-     |-------|-----------------------|
-     | `auth login` (mail, calendar) | `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `offline_access` (for refresh tokens) |
-     | `auth login --categories` | Mail and calendar permissions above, plus `MailboxSettings.ReadWrite` |
-     | `auth login --teams` | `Chat.ReadWrite`, `ChannelMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
-     | `auth login --channel-messages` | `ChannelMessage.Read.All` (admin consent required) |
-     | `auth login --presence` | `Presence.Read.All`, `User.ReadBasic.All`, `ChatMember.Read` (admin consent required) |
-
-   Each login requests its permissions at sign-in, so a permission missing from the registration is still offered
-   for consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in
-   app (`Mail.Read`), not with your registration.
-
-   `ChannelMessage.Read.All` and `ChatMember.Read` require admin consent. Tenant policies can also require admin approval for the other permissions.
+The tool works out of the box with its built-in app registration. To use your own Azure app registration instead
+(for example when your tenant requires it), follow [docs/AZURE_SETUP.md](docs/AZURE_SETUP.md): it lists the
+registration steps and the delegated permissions each login (`auth login`, `--categories`, `--teams`,
+`--channel-messages`, `--presence`) requests.
 
 ## Installation
 
