@@ -89,6 +89,10 @@ Application (client) ID: 12345678-abcd-1234-abcd-123456789012
 
 4. Click on **"Add permissions"**
 
+Each login requests its permissions at sign-in, so a permission missing from the registration is still offered for
+consent; listing it here shows it in the consent overview. `o365-cli pods` always signs in with the built-in app
+(`Mail.Read`), not with your registration.
+
 ### Admin Consent?
 
 `ChannelMessage.Read.All` and `ChatMember.Read` require admin consent. The other permissions need none by default:
@@ -109,10 +113,7 @@ App Registration: O365 Mail CLI
 ├── Authentication
 │   └── Allow public client flows: Yes
 └── API Permissions
-    ├── Mail.ReadWrite (Delegated)
-    ├── Mail.Send (Delegated)
-    ├── Calendars.ReadWrite (Delegated)
-    └── offline_access (Delegated)
+    └── the delegated permissions of your logins (Step 6)
 ```
 
 ## Step 8: Use in CLI
