@@ -165,7 +165,7 @@ The Device Code Flow is not enabled.
 ## Security Notes
 
 1. **Client ID is semi-public**: It can be in your code, but don't share it unnecessarily
-2. **No Client Secret needed**: Public Clients use PKCE, no secret required
+2. **No Client Secret needed**: The app is a public client and signs in with the device code flow, so no secret is stored or required
 3. **Store tokens locally**: Access/Refresh Tokens are stored locally
 4. **Check regularly**: Periodically verify the app permissions in Azure Portal
 
