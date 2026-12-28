@@ -1,9 +1,10 @@
 # External mail automation
 
 This package owns mail ingestion, conversation grouping, source-bound analysis,
-attachment extraction and the bounded knowledge recipe. It is delivered from the
-mail-tool repository and must not be bundled into OpenApe Pods. The desktop only
-provides generic program execution, assigned files, model calls and shared data.
+attachment extraction and the bounded knowledge recipe. It is delivered from
+this repository's `automation/` directory and must not be bundled into OpenApe
+Pods. The desktop only provides generic program execution, assigned files, model
+calls and shared data.
 
 Build with Node 24 or newer: `npm ci && npm run build && npm test`. The package
 is an unpublished implementation candidate. Installation and live recipe
