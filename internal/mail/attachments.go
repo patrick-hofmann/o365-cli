@@ -22,11 +22,10 @@ import (
 // createUploadSession + chunked PUTs.
 const attachmentInlineLimit = 3 * 1024 * 1024
 
-// attachmentChunkSize is the chunk size for upload-session PUTs.
-// Graph requires chunks to be a multiple of 320 KiB except the last; 4 MiB
-// (4194304 = 13 × 320 KiB × 1.0078) is the recommended size — we round to
-// 4194304 / 327680 * 327680 to stay on grid.
-const attachmentChunkSize = 4 * 1024 * 1024 // 4 MiB, multiple of 320 KiB
+// attachmentChunkSize is the chunk size for upload-session PUTs. Microsoft
+// Graph asks for less than 4 MB per PUT for Outlook attachments; 12 × 320 KiB
+// (3.75 MiB) also fits the 320 KiB grid Graph requires for OneDrive uploads.
+const attachmentChunkSize = 12 * 320 * 1024
 
 // AddAttachment uploads a file as attachment to an existing message (typically
 // a draft). Auto-selects between inline POST (≤ 3 MB) and createUploadSession
