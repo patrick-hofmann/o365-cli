@@ -899,6 +899,7 @@ func (c *Client) CreateForwardDraft(messageID, comment string, to, cc, bcc []str
 // graphMessageToEmail converts a Graph API message to our Email struct
 func graphMessageToEmail(msg GraphMessageResponse) Email {
 	email := Email{
+		ID:                msg.ID,
 		MessageID:         msg.ID,
 		InternetMessageID: msg.InternetMessageId,
 		Subject:           msg.Subject,
