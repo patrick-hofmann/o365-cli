@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,33 +126,14 @@ type Folder struct {
 	ChildFolderCount int    `json:"child_folder_count"`
 }
 
-// GraphMessage for sending
-type GraphMessage struct {
-	Subject       string                           `json:"subject"`
-	Body          GraphBody                        `json:"body"`
-	ToRecipients  []graph.GraphEmailAddressWrapper `json:"toRecipients"`
-	CcRecipients  []graph.GraphEmailAddressWrapper `json:"ccRecipients,omitempty"`
-	BccRecipients []graph.GraphEmailAddressWrapper `json:"bccRecipients,omitempty"`
-}
-
-// GraphBody represents the email body
-type GraphBody struct {
-	ContentType string `json:"contentType"`
-	Content     string `json:"content"`
-}
-
 // ListEmails lists emails from a folder. With withBody the full body and the
 // attachment metadata come along, which is roughly fifteen times faster than
 // fetching each message individually when exporting a whole folder.
 func (c *Client) ListEmails(folderID string, limit int, unreadOnly bool, withBody bool, oldestFirst bool) ([]Email, error) {
 	endpoint := fmt.Sprintf("%s/me/mailFolders/%s/messages", graph.GraphAPIBaseURL, url.PathEscape(folderID))
 
-	pageSize := limit
-	if pageSize > 100 {
-		pageSize = 100
-	}
 	params := url.Values{}
-	params.Set("$top", fmt.Sprintf("%d", pageSize))
+	params.Set("$top", fmt.Sprintf("%d", min(limit, 100)))
 	order := "desc"
 	if oldestFirst {
 		order = "asc"
@@ -168,11 +150,14 @@ func (c *Client) ListEmails(folderID string, limit int, unreadOnly bool, withBod
 		params.Set("$filter", "isRead eq false")
 	}
 
-	var allEmails []Email
-	currentEndpoint := endpoint + "?" + params.Encode()
+	return c.collectEmails(endpoint+"?"+params.Encode(), limit)
+}
 
-	for currentEndpoint != "" {
-		resp, err := c.DoRequest("GET", currentEndpoint, nil)
+// collectEmails follows the pages of a message listing until limit is reached.
+func (c *Client) collectEmails(endpoint string, limit int) ([]Email, error) {
+	var allEmails []Email
+	for endpoint != "" {
+		resp, err := c.DoRequest("GET", endpoint, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -189,7 +174,7 @@ func (c *Client) ListEmails(folderID string, limit int, unreadOnly bool, withBod
 			}
 		}
 
-		currentEndpoint = result.NextLink
+		endpoint = result.NextLink
 	}
 
 	return allEmails, nil
@@ -220,20 +205,17 @@ func (c *Client) GetEmail(folderID string, messageID string) (*Email, error) {
 
 // MarkAsRead marks an email as read
 func (c *Client) MarkAsRead(folderID string, messageID string) error {
-	endpoint := fmt.Sprintf("%s/me/mailFolders/%s/messages/%s", graph.GraphAPIBaseURL, url.PathEscape(folderID), messageID)
-	body := map[string]interface{}{"isRead": true}
-
-	jsonBody, _ := json.Marshal(body)
-	_, err := c.DoRequest("PATCH", endpoint, jsonBody)
-	return err
+	return c.setRead(folderID, messageID, true)
 }
 
 // MarkAsUnread marks an email as unread
 func (c *Client) MarkAsUnread(folderID string, messageID string) error {
-	endpoint := fmt.Sprintf("%s/me/mailFolders/%s/messages/%s", graph.GraphAPIBaseURL, url.PathEscape(folderID), messageID)
-	body := map[string]interface{}{"isRead": false}
+	return c.setRead(folderID, messageID, false)
+}
 
-	jsonBody, _ := json.Marshal(body)
+func (c *Client) setRead(folderID, messageID string, read bool) error {
+	endpoint := fmt.Sprintf("%s/me/mailFolders/%s/messages/%s", graph.GraphAPIBaseURL, url.PathEscape(folderID), messageID)
+	jsonBody, _ := json.Marshal(map[string]bool{"isRead": read})
 	_, err := c.DoRequest("PATCH", endpoint, jsonBody)
 	return err
 }
@@ -307,12 +289,8 @@ func (c *Client) ListEmailsFromSenders(folderID string, senderAddresses []string
 func (c *Client) SearchEmails(folderID string, from, subject string, since time.Time, limit int) ([]Email, error) {
 	endpoint := fmt.Sprintf("%s/me/mailFolders/%s/messages", graph.GraphAPIBaseURL, url.PathEscape(folderID))
 
-	pageSize := limit
-	if pageSize > 100 {
-		pageSize = 100
-	}
 	params := url.Values{}
-	params.Set("$top", fmt.Sprintf("%d", pageSize))
+	params.Set("$top", fmt.Sprintf("%d", min(limit, 100)))
 	params.Set("$orderby", "receivedDateTime desc")
 	params.Set("$select", "id,subject,bodyPreview,receivedDateTime,isRead,from,toRecipients,hasAttachments,internetMessageId")
 
@@ -331,31 +309,7 @@ func (c *Client) SearchEmails(folderID string, from, subject string, since time.
 		params.Set("$filter", strings.Join(filters, " and "))
 	}
 
-	var allEmails []Email
-	currentEndpoint := endpoint + "?" + params.Encode()
-
-	for currentEndpoint != "" {
-		resp, err := c.DoRequest("GET", currentEndpoint, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		var result GraphMessagesResponse
-		if err := json.Unmarshal(resp, &result); err != nil {
-			return nil, fmt.Errorf("failed to parse response: %w", err)
-		}
-
-		for _, msg := range result.Value {
-			allEmails = append(allEmails, graphMessageToEmail(msg))
-			if len(allEmails) >= limit {
-				return allEmails, nil
-			}
-		}
-
-		currentEndpoint = result.NextLink
-	}
-
-	return allEmails, nil
+	return c.collectEmails(endpoint+"?"+params.Encode(), limit)
 }
 
 // SearchEmailsKQL searches emails using KQL (Keyword Query Language) via the $search parameter
@@ -367,40 +321,12 @@ func (c *Client) SearchEmailsKQL(folderID, query string, limit int) ([]Email, er
 		endpoint = fmt.Sprintf("%s/me/mailFolders/%s/messages", graph.GraphAPIBaseURL, url.PathEscape(folderID))
 	}
 
-	pageSize := limit
-	if pageSize > 100 {
-		pageSize = 100
-	}
 	params := url.Values{}
-	params.Set("$top", fmt.Sprintf("%d", pageSize))
+	params.Set("$top", fmt.Sprintf("%d", min(limit, 100)))
 	params.Set("$search", fmt.Sprintf("%q", query))
 	params.Set("$select", "id,subject,bodyPreview,receivedDateTime,isRead,from,toRecipients,hasAttachments,internetMessageId")
 
-	var allEmails []Email
-	currentEndpoint := endpoint + "?" + params.Encode()
-
-	for currentEndpoint != "" {
-		resp, err := c.DoRequest("GET", currentEndpoint, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		var result GraphMessagesResponse
-		if err := json.Unmarshal(resp, &result); err != nil {
-			return nil, fmt.Errorf("failed to parse response: %w", err)
-		}
-
-		for _, msg := range result.Value {
-			allEmails = append(allEmails, graphMessageToEmail(msg))
-			if len(allEmails) >= limit {
-				return allEmails, nil
-			}
-		}
-
-		currentEndpoint = result.NextLink
-	}
-
-	return allEmails, nil
+	return c.collectEmails(endpoint+"?"+params.Encode(), limit)
 }
 
 // GetAttachments downloads attachments into a caller-owned directory.
@@ -507,18 +433,9 @@ func (c *Client) ListFolders() ([]Folder, error) {
 
 // GetFolderByName finds a folder by name and returns its ID
 func (c *Client) GetFolderByName(name string) (string, error) {
-	wellKnown := map[string]string{
-		"inbox":        "inbox",
-		"drafts":       "drafts",
-		"sentitems":    "sentitems",
-		"deleteditems": "deleteditems",
-		"junkemail":    "junkemail",
-		"archive":      "archive",
-	}
-
-	lower := strings.ToLower(name)
-	if id, ok := wellKnown[lower]; ok {
-		return id, nil
+	wellKnown := []string{"inbox", "drafts", "sentitems", "deleteditems", "junkemail", "archive"}
+	if lower := strings.ToLower(name); slices.Contains(wellKnown, lower) {
+		return lower, nil
 	}
 
 	folders, err := c.ListFolders()
@@ -560,26 +477,9 @@ func (c *Client) DeleteFolder(folderID string) error {
 
 // Send sends an email
 func (c *Client) Send(opts SendOptions) error {
-	toRecipients := make([]graph.GraphEmailAddressWrapper, len(opts.To))
-	for i, to := range opts.To {
-		toRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(to)},
-		}
-	}
-
-	ccRecipients := make([]graph.GraphEmailAddressWrapper, len(opts.Cc))
-	for i, cc := range opts.Cc {
-		ccRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(cc)},
-		}
-	}
-
-	bccRecipients := make([]graph.GraphEmailAddressWrapper, len(opts.Bcc))
-	for i, bcc := range opts.Bcc {
-		bccRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(bcc)},
-		}
-	}
+	toRecipients := ToEmailAddressWrappers(opts.To)
+	ccRecipients := ToEmailAddressWrappers(opts.Cc)
+	bccRecipients := ToEmailAddressWrappers(opts.Bcc)
 
 	contentType := "text"
 	if opts.HTML {
@@ -638,12 +538,7 @@ func (c *Client) Reply(messageID string, comment string, replyAll bool) error {
 func (c *Client) Forward(messageID string, to []string, comment string) error {
 	endpoint := fmt.Sprintf("%s/me/messages/%s/forward", graph.GraphAPIBaseURL, messageID)
 
-	toRecipients := make([]graph.GraphEmailAddressWrapper, len(to))
-	for i, addr := range to {
-		toRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(addr)},
-		}
-	}
+	toRecipients := ToEmailAddressWrappers(to)
 
 	body := map[string]interface{}{
 		"toRecipients": toRecipients,
@@ -659,19 +554,8 @@ func (c *Client) Forward(messageID string, to []string, comment string) error {
 
 // SaveDraft saves an email as draft and returns the draft ID
 func (c *Client) SaveDraft(to, cc []string, subject, body string, html bool) (string, error) {
-	toRecipients := make([]graph.GraphEmailAddressWrapper, len(to))
-	for i, addr := range to {
-		toRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(addr)},
-		}
-	}
-
-	ccRecipients := make([]graph.GraphEmailAddressWrapper, len(cc))
-	for i, addr := range cc {
-		ccRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(addr)},
-		}
-	}
+	toRecipients := ToEmailAddressWrappers(to)
+	ccRecipients := ToEmailAddressWrappers(cc)
 
 	contentType := "text"
 	if html {
@@ -723,12 +607,7 @@ func (c *Client) SetDraftBcc(messageID string, bcc []string) error {
 	if len(bcc) == 0 {
 		return nil
 	}
-	bccRecipients := make([]graph.GraphEmailAddressWrapper, len(bcc))
-	for i, addr := range bcc {
-		bccRecipients[i] = graph.GraphEmailAddressWrapper{
-			EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(addr)},
-		}
-	}
+	bccRecipients := ToEmailAddressWrappers(bcc)
 	body := map[string]interface{}{
 		"bccRecipients": bccRecipients,
 	}
@@ -864,13 +743,7 @@ func (c *Client) CreateForwardDraft(messageID, comment string, to, cc, bcc []str
 		if len(addrs) == 0 {
 			return
 		}
-		recipients := make([]graph.GraphEmailAddressWrapper, len(addrs))
-		for i, addr := range addrs {
-			recipients[i] = graph.GraphEmailAddressWrapper{
-				EmailAddress: graph.GraphEmailAddress{Address: graph.ParseEmail(addr)},
-			}
-		}
-		message[field] = recipients
+		message[field] = ToEmailAddressWrappers(addrs)
 	}
 	addRecipients("toRecipients", to)
 	addRecipients("ccRecipients", cc)

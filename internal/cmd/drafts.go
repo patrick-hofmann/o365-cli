@@ -207,7 +207,7 @@ func runDraftCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	body, err := resolveDraftBody()
+	body, err := resolveBody(draftBody, draftBodyFile)
 	if err != nil {
 		return err
 	}
@@ -331,15 +331,16 @@ func formatCommentForGraph(body string, isHTML bool) string {
 	return strings.ReplaceAll(escaped, "\n", "<br>")
 }
 
-func resolveDraftBody() (string, error) {
-	if draftBodyFile != "" {
-		content, err := os.ReadFile(draftBodyFile)
+// resolveBody returns the content of file, or body when no file is given.
+func resolveBody(body, file string) (string, error) {
+	if file != "" {
+		content, err := os.ReadFile(file)
 		if err != nil {
 			return "", fmt.Errorf("could not read body file: %w", err)
 		}
 		return string(content), nil
 	}
-	return draftBody, nil
+	return body, nil
 }
 
 func runDraftCreateReply(args []string, replyAll bool) error {
@@ -350,7 +351,7 @@ func runDraftCreateReply(args []string, replyAll bool) error {
 		return err
 	}
 
-	body, err := resolveDraftBody()
+	body, err := resolveBody(draftBody, draftBodyFile)
 	if err != nil {
 		return err
 	}
@@ -393,7 +394,7 @@ func runDraftCreateForward(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	body, err := resolveDraftBody()
+	body, err := resolveBody(draftBody, draftBodyFile)
 	if err != nil {
 		return err
 	}
