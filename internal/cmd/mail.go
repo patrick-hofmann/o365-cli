@@ -243,7 +243,6 @@ Examples:
 
 // Reply Command
 var (
-	replyFolder   string
 	replyBody     string
 	replyBodyFile string
 	replyAll      bool
@@ -265,7 +264,6 @@ Examples:
 
 // Forward Command
 var (
-	forwardFolder   string
 	forwardTo       []string
 	forwardBody     string
 	forwardBodyFile string
@@ -360,13 +358,15 @@ func init() {
 	attachmentsCmd.MarkFlagRequired("save-to")
 
 	// Reply flags
-	replyCmd.Flags().StringVar(&replyFolder, "folder", "inbox", "Folder of the email")
+	replyCmd.Flags().String("folder", "inbox", "Folder of the email")
+	replyCmd.Flags().MarkDeprecated("folder", "it has no effect: the message ID alone identifies the email")
 	replyCmd.Flags().StringVar(&replyBody, "body", "", "Reply message body")
 	replyCmd.Flags().StringVar(&replyBodyFile, "body-file", "", "Read reply body from file")
 	replyCmd.Flags().BoolVar(&replyAll, "reply-all", false, "Reply to all recipients")
 
 	// Forward flags
-	forwardCmd.Flags().StringVar(&forwardFolder, "folder", "inbox", "Folder of the email")
+	forwardCmd.Flags().String("folder", "inbox", "Folder of the email")
+	forwardCmd.Flags().MarkDeprecated("folder", "it has no effect: the message ID alone identifies the email")
 	forwardCmd.Flags().StringArrayVar(&forwardTo, "to", nil, "Recipients (can be specified multiple times)")
 	forwardCmd.Flags().StringVar(&forwardBody, "body", "", "Additional message body")
 	forwardCmd.Flags().StringVar(&forwardBodyFile, "body-file", "", "Read additional body from file")
