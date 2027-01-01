@@ -260,7 +260,7 @@ func runDraftList(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fmt.Printf("\n%-50s %-20s %-25s %s\n", "ID", "Date", "To", "Subject")
+	fmt.Printf("\n%-20s %-25s %-35s %s\n", "Date", "To", "Subject", "ID")
 	fmt.Println(strings.Repeat("-", 120))
 
 	for _, draft := range drafts {
@@ -270,9 +270,9 @@ func runDraftList(cmd *cobra.Command, args []string) error {
 		}
 		subject := truncate(draft.Subject, 35)
 		date := draft.Date.Local().Format("2006-01-02 15:04")
-		id := truncate(draft.ID, 48)
 
-		fmt.Printf("%-50s %-20s %-25s %s\n", id, date, to, subject)
+		// The full ID goes last: drafts send and delete reject a shortened one.
+		fmt.Printf("%-20s %-25s %-35s %s\n", date, to, subject, draft.MessageID)
 	}
 
 	fmt.Printf("\n%d draft(s) found\n", len(drafts))
