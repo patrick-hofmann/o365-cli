@@ -159,14 +159,14 @@ func init() {
 	// Draft list flags
 	draftListCmd.Flags().BoolVar(&draftListJSON, "json", false, "Output as JSON")
 
-	// Draft create-reply / create-reply-all flags (share --body / --body-file / --html / recipient overrides)
+	// Draft create-reply / create-reply-all flags (share --body / --body-file / --html / additional recipients)
 	for _, c := range []*cobra.Command{draftCreateReplyCmd, draftCreateReplyAllCmd} {
 		c.Flags().StringVar(&draftBody, "body", "", "Message body (inserted ABOVE auto-quote)")
 		c.Flags().StringVar(&draftBodyFile, "body-file", "", "Read body from file")
 		c.Flags().BoolVar(&draftHTML, "html", false, "Body is HTML (default: plain text)")
-		c.Flags().StringArrayVar(&draftReplyTo, "to", nil, "Override To recipients (default: original sender / all)")
-		c.Flags().StringArrayVar(&draftReplyCc, "cc", nil, "Override or extend Cc recipients")
-		c.Flags().StringArrayVar(&draftReplyBcc, "bcc", nil, "Override or extend Bcc recipients")
+		c.Flags().StringArrayVar(&draftReplyTo, "to", nil, "Additional To recipients (the reply's original recipients stay)")
+		c.Flags().StringArrayVar(&draftReplyCc, "cc", nil, "Additional Cc recipients (the reply's original recipients stay)")
+		c.Flags().StringArrayVar(&draftReplyBcc, "bcc", nil, "Additional Bcc recipients")
 		c.Flags().StringArrayVar(&draftAttachments, "attach", nil,
 			"Path to attachment file (repeatable). Auto-detects size; > 3 MB use upload session.")
 	}
