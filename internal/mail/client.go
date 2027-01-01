@@ -318,10 +318,10 @@ func (c *Client) SearchEmails(folderID string, from, subject string, since time.
 
 	var filters []string
 	if from != "" {
-		filters = append(filters, fmt.Sprintf("contains(from/emailAddress/address,'%s')", from))
+		filters = append(filters, fmt.Sprintf("contains(from/emailAddress/address,'%s')", strings.ReplaceAll(from, "'", "''")))
 	}
 	if subject != "" {
-		filters = append(filters, fmt.Sprintf("contains(subject,'%s')", subject))
+		filters = append(filters, fmt.Sprintf("contains(subject,'%s')", strings.ReplaceAll(subject, "'", "''")))
 	}
 	if !since.IsZero() {
 		filters = append(filters, fmt.Sprintf("receivedDateTime ge %s", since.Format(time.RFC3339)))
