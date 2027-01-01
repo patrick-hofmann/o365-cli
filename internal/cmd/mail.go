@@ -488,21 +488,31 @@ func runMailList(cmd *cobra.Command, args []string) error {
 			fmt.Printf("%s %-21s %-19s %-20s %-25s %s\n", unreadMarker, truncate(email.Account, 20), truncate(email.MessageID, 18), email.Date.Local().Format("2006-01-02 15:04"), truncate(email.From, 23), truncate(email.Subject, 25))
 		}
 	} else {
-		fmt.Printf("\n%-40s %-20s %-25s %s\n", "ID", "Date", "From", "Subject")
-		fmt.Println(strings.Repeat("─", 110))
-
-		for _, email := range allEmails {
-			unreadMarker := " "
-			if email.Unread {
-				unreadMarker = "●"
-			}
-			fmt.Printf("%s %-39s %-20s %-25s %s\n", unreadMarker, truncate(email.MessageID, 38), email.Date.Local().Format("2006-01-02 15:04"), truncate(email.From, 23), truncate(email.Subject, 30))
-		}
+		printEmailTable(allEmails)
 	}
 
 	fmt.Printf("\n%d emails shown\n", len(allEmails))
 
 	return incompleteListing(failed)
+}
+
+func printEmailTable(emails []mail.Email) {
+	fmt.Printf("\n%-40s %-20s %-25s %s\n", "ID", "Date", "From", "Subject")
+	fmt.Println(strings.Repeat("─", 110))
+
+	for _, email := range emails {
+		unreadMarker := " "
+		if email.Unread {
+			unreadMarker = "●"
+		}
+
+		id := truncate(email.MessageID, 38)
+		from := truncate(email.From, 23)
+		subject := truncate(email.Subject, 30)
+		date := email.Date.Local().Format("2006-01-02 15:04")
+
+		fmt.Printf("%s %-39s %-20s %-25s %s\n", unreadMarker, id, date, from, subject)
+	}
 }
 
 // incompleteListing turns skipped accounts into a non-zero exit. Without it a
@@ -577,13 +587,9 @@ func runSend(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	body := sendBody
-	if sendBodyFile != "" {
-		content, err := os.ReadFile(sendBodyFile)
-		if err != nil {
-			return fmt.Errorf("could not read body file: %w", err)
-		}
-		body = string(content)
+	body, err := resolveBody(sendBody, sendBodyFile)
+	if err != nil {
+		return err
 	}
 
 	if body == "" {
@@ -782,23 +788,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fmt.Printf("\n%-40s %-20s %-25s %s\n", "ID", "Date", "From", "Subject")
-	fmt.Println(strings.Repeat("─", 110))
-
-	for _, email := range emails {
-		unreadMarker := " "
-		if email.Unread {
-			unreadMarker = "●"
-		}
-
-		id := truncate(email.MessageID, 38)
-		from := truncate(email.From, 23)
-		subject := truncate(email.Subject, 30)
-		date := email.Date.Local().Format("2006-01-02 15:04")
-
-		fmt.Printf("%s %-39s %-20s %-25s %s\n", unreadMarker, id, date, from, subject)
-	}
-
+	printEmailTable(emails)
 	fmt.Printf("\n%d emails found\n", len(emails))
 
 	return nil
@@ -837,23 +827,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	fmt.Printf("\n%-40s %-20s %-25s %s\n", "ID", "Date", "From", "Subject")
-	fmt.Println(strings.Repeat("─", 110))
-
-	for _, email := range emails {
-		unreadMarker := " "
-		if email.Unread {
-			unreadMarker = "●"
-		}
-
-		id := truncate(email.MessageID, 38)
-		from := truncate(email.From, 23)
-		subject := truncate(email.Subject, 30)
-		date := email.Date.Local().Format("2006-01-02 15:04")
-
-		fmt.Printf("%s %-39s %-20s %-25s %s\n", unreadMarker, id, date, from, subject)
-	}
-
+	printEmailTable(emails)
 	fmt.Printf("\n%d emails found\n", len(emails))
 
 	return nil
@@ -895,13 +869,9 @@ func runReply(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 	messageID := args[0]
 
-	comment := replyBody
-	if replyBodyFile != "" {
-		content, err := os.ReadFile(replyBodyFile)
-		if err != nil {
-			return fmt.Errorf("could not read body file: %w", err)
-		}
-		comment = string(content)
+	comment, err := resolveBody(replyBody, replyBodyFile)
+	if err != nil {
+		return err
 	}
 
 	client, err := getGraphClient(ctx)
@@ -932,13 +902,9 @@ func runForward(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("at least one recipient (--to) required")
 	}
 
-	comment := forwardBody
-	if forwardBodyFile != "" {
-		content, err := os.ReadFile(forwardBodyFile)
-		if err != nil {
-			return fmt.Errorf("could not read body file: %w", err)
-		}
-		comment = string(content)
+	comment, err := resolveBody(forwardBody, forwardBodyFile)
+	if err != nil {
+		return err
 	}
 
 	client, err := getGraphClient(ctx)
